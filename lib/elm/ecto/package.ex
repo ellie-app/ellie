@@ -1,7 +1,7 @@
 defmodule Elm.Ecto.Package do
   alias Elm.Package
 
-  @behaviour Ecto.Type
+  use Ecto.Type
 
   def up do
     Ecto.Migration.execute("""

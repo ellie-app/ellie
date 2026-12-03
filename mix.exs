@@ -5,13 +5,13 @@ defmodule Ellie.Mixfile do
     [
       app: :ellie,
       version: "0.0.1",
-      elixir: "1.7.2",
+      elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
-      compilers: [:phoenix] ++ Mix.compilers(),
-      build_embedded: Mix.env() == :prod,
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
       deps: deps(),
+      releases: releases(),
+      listeners: [Phoenix.CodeReloader],
       default_task: "phx.server"
     ]
   end
@@ -22,7 +22,7 @@ defmodule Ellie.Mixfile do
   def application do
     [
       mod: {Ellie, []},
-      extra_applications: [:logger, :runtime_tools, :porcelain, :sentry]
+      extra_applications: [:logger, :runtime_tools]
     ]
   end
 
@@ -35,29 +35,31 @@ defmodule Ellie.Mixfile do
   # Type `mix help deps` for examples and options.
   defp deps do
     [
-      {:absinthe, "1.4.13"},
-      {:absinthe_plug, "1.4.4"},
-      {:absinthe_phoenix, "1.4.3"},
-      {:combine, "~> 0.10"},
-      {:cowboy, "~> 1.0"},
-      {:dataloader, "~> 1.0.0"},
-      {:distillery, "~> 2.0.10"},
-      {:httpoison, "~> 1.1"},
-      {:murmur, "~> 1.0"},
-      {:phoenix, "~> 1.3.2"},
-      {:phoenix_pubsub, "~> 1.0"},
-      {:phoenix_ecto, "~> 3.2"},
-      {:plug_proxy, "~> 0.3.0"},
-      {:postgrex, ">= 0.0.0"},
-      {:phoenix_html, "~> 2.10.0"},
-      {:phoenix_live_reload, "~> 1.0", only: :dev},
-      {:phoenix_markdown, "~> 1.0"},
-      {:poison, "~> 3.1"},
-      {:porcelain, "~> 2.0.3"},
-      {:quantum, "~> 2.2"},
-      {:timex, "~> 3.0"},
-      {:sweet_xml, "~> 0.6"},
-      {:sentry, "~> 6.2.1"}
+      {:absinthe, "~> 1.12"},
+      {:absinthe_plug, "~> 1.6"},
+      {:absinthe_phoenix, "~> 2.1"},
+      {:bandit, "~> 1.15"},
+      {:ecto_sql, "~> 3.15"},
+      {:jason, "~> 1.4"},
+      {:murmur, "~> 2.0"},
+      {:phoenix, "~> 1.8"},
+      {:phoenix_ecto, "~> 4.7"},
+      {:phoenix_html, "~> 4.4"},
+      {:phoenix_live_reload, "~> 1.7", only: :dev},
+      {:phoenix_view, "~> 2.0"},
+      {:postgrex, "~> 0.23"},
+      {:quantum, "~> 3.5"},
+      {:req, "~> 0.7"},
+      {:sentry, "~> 14.1"}
+    ]
+  end
+
+  defp releases do
+    [
+      ellie: [
+        include_executables_for: [:unix],
+        steps: [:assemble, :tar]
+      ]
     ]
   end
 
@@ -71,8 +73,10 @@ defmodule Ellie.Mixfile do
     [
       "ecto.setup": ["ecto.create", "ecto.migrate", "run priv/repo/seeds.exs"],
       "ecto.reset": ["ecto.drop", "ecto.setup"],
-      test: ["ecto.create --quiet", "ecto.migrate", "test"],
-      generate_schema: ["absinthe.schema.json ./priv/graphql/schema.json"]
+      test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],
+      generate_schema: [
+        "absinthe.schema.json --schema EllieWeb.Graphql.Schema ./priv/graphql/schema.json"
+      ]
     ]
   end
 end

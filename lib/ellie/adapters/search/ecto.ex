@@ -35,7 +35,7 @@ defmodule Ellie.Adapters.Search.Ecto do
     case Platform.search() do
       {:ok, searchables} ->
         Repo.transaction(fn ->
-          now = DateTime.utc_now()
+          now = NaiveDateTime.utc_now(:second)
           Repo.delete_all(Searchable)
 
           searchables

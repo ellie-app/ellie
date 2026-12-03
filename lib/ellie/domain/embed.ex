@@ -2,7 +2,7 @@ defmodule Ellie.Domain.Embed do
   alias Elm.Error
   alias Ellie.Types.Revision
 
-  @type status :: :working | {:finished, Error.t() | nil} | {:started, (() -> Task.t())}
+  @type status :: :working | {:finished, Error.t() | nil} | {:started, (-> Task.t())}
 
   @callback result(revision :: Revision.t()) :: {:ok, Path.t()} | :error
   @callback compile(revision :: Revision.t()) :: status

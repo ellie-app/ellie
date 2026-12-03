@@ -1,5 +1,3 @@
-import CustomElements from '../../Platform/CustomElements'
-
 const throttleToFrame = (fn) => {
   let scheduled = false
   let args = null
@@ -15,7 +13,7 @@ const throttleToFrame = (fn) => {
 }
 
 const start = (app) => {
-  CustomElements.define('ellie-ui-split-pane-group', (HTMLElement) => class extends HTMLElement {
+  customElements.define('ellie-ui-split-pane-group', class extends HTMLElement {
     constructor() {
       super()
       this.onDocumentMouseMove = this.onDocumentMouseMove.bind(this)

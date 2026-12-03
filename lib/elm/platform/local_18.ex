@@ -5,6 +5,8 @@ defmodule Elm.Platform.Local18 do
   alias Elm.Package
   alias Elm.Project
   alias Elm.Error
+  alias Elm.Platform.Binaries
+  alias Elm.Platform.Exec
   alias Elm.Platform.Parser
   use GenServer
 
@@ -68,13 +70,8 @@ defmodule Elm.Platform.Local18 do
 
   @spec format(String.t()) :: {:ok, String.t()} | :error
   def format(code) do
-    binary = Path.join(base_path(), "elm-format")
-    args = ["--stdin"]
-    options = [in: code, out: :string, err: :string]
-    result = Porcelain.exec(binary, args, options)
-
-    case result do
-      %Porcelain.Result{err: "", out: out, status: 0} ->
+    case Exec.run(Binaries.path("0.18.0", "elm-format"), ["--stdin"], in: code) do
+      %Exec.Result{err: "", out: out, status: 0} ->
         {:ok, out}
 
       _ ->
@@ -84,7 +81,7 @@ defmodule Elm.Platform.Local18 do
 
   ## SERVER
 
-  def start_link() do
+  def start_link(_opts \\ []) do
     GenServer.start_link(__MODULE__, :ok, name: __MODULE__)
   end
 
@@ -93,13 +90,14 @@ defmodule Elm.Platform.Local18 do
   end
 
   def handle_call({:elm_package, :init, root}, _from, state) do
-    binary = Path.join(base_path(), "elm-package")
-    args = ["--num", "1", binary, "install", "--yes"]
-    options = [out: :string, err: :string, dir: root]
-    result = Porcelain.exec("sysconfcpus", args, options)
+    result =
+      Exec.run(Binaries.path("0.18.0", "elm-package"), ["install", "--yes"],
+        dir: root,
+        single_cpu: true
+      )
 
     case result do
-      %Porcelain.Result{status: 0} ->
+      %Exec.Result{status: 0} ->
         {:reply, :ok, state}
 
       _ ->
@@ -108,36 +106,18 @@ defmodule Elm.Platform.Local18 do
   end
 
   def handle_call({:elm_make, root, entry, output}, _from, state) do
-    binary = Path.join(base_path(), "elm-make")
-
-    args = [
-      "--num",
-      "1",
-      binary,
-      entry,
-      "--report",
-      "json",
-      "--yes",
-      "--debug",
-      "--output",
-      output
-    ]
-
-    options = [out: :string, err: :string, dir: root]
-    result = Porcelain.exec("sysconfcpus", args, options)
+    args = [entry, "--report", "json", "--yes", "--debug", "--output", output]
+    result = Exec.run(Binaries.path("0.18.0", "elm-make"), args, dir: root, single_cpu: true)
 
     case result do
-      %Porcelain.Result{status: 0} ->
+      %Exec.Result{status: 0} ->
         {:reply, nil, state}
 
-      %Porcelain.Result{status: 1, out: out, err: ""} ->
+      %Exec.Result{status: 1, out: out, err: ""} ->
         {:reply, parse_error(entry, out), state}
 
-      %Porcelain.Result{err: err} ->
+      %Exec.Result{err: err} ->
         {:reply, parse_error(entry, err), state}
-
-      {:error, reason} ->
-        {:reply, parse_error(entry, reason), state}
     end
   end
 
@@ -152,14 +132,14 @@ defmodule Elm.Platform.Local18 do
   defp write_project!(project, path) do
     path
     |> Path.join("elm-package.json")
-    |> File.write!(Poison.encode!(project))
+    |> File.write!(Jason.encode!(project))
   end
 
   defp read_project!(root) do
     root
     |> Path.join("elm-package.json")
     |> File.read!()
-    |> Poison.decode!()
+    |> Jason.decode!()
   end
 
   defp make_deps_map(deps) do
@@ -192,7 +172,7 @@ defmodule Elm.Platform.Local18 do
       |> Enum.flat_map(fn line ->
         if String.starts_with?(line, "[") do
           line
-          |> Poison.decode!()
+          |> Jason.decode!()
           |> List.foldr(%{}, fn error, by_source ->
             case Map.get(error, "type") do
               "error" ->
@@ -270,6 +250,4 @@ defmodule Elm.Platform.Local18 do
         "Main"
     end
   end
-
-  defp base_path, do: Path.join(:code.priv_dir(:ellie), "bin/0.18.0")
 end

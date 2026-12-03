@@ -71,15 +71,12 @@ defmodule Data.Json.Decode do
 
   @spec decode_string(String.t(), decoder(a)) :: {:ok, a} | {:error, error} when a: var
   def decode_string(input, decoder) do
-    case Poison.decode(input) do
+    case Jason.decode(input) do
       {:ok, stuff} ->
         run_help(decoder, stuff)
 
-      {:error, :invalid, _} ->
-        {:error, {:failure, "This is not valid JSON!", input}}
-
-      {:error, {:invalid, message, _}} ->
-        {:error, {:failure, "This is not valid JSON! #{message}", input}}
+      {:error, %Jason.DecodeError{} = error} ->
+        {:error, {:failure, "This is not valid JSON! #{Exception.message(error)}", input}}
     end
   end
 

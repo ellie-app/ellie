@@ -1,9 +1,9 @@
 defmodule EllieWeb.Endpoint do
+  use Sentry.PlugCapture
   use Phoenix.Endpoint, otp_app: :ellie
   use Absinthe.Phoenix.Endpoint
-  use Sentry.Phoenix.Endpoint
 
-  socket("/api/sockets", EllieWeb.Graphql.Socket)
+  socket("/api/sockets", EllieWeb.Graphql.Socket, websocket: [timeout: 45_000], longpoll: false)
 
   # Code reloading can be explicitly enabled under the
   # :code_reloader configuration of your endpoint.
@@ -25,30 +25,16 @@ defmodule EllieWeb.Endpoint do
   plug(Plug.Parsers,
     parsers: [:urlencoded, :multipart, :json],
     pass: ["*/*"],
-    json_decoder: Poison
+    json_decoder: Jason
   )
 
+  plug(Sentry.PlugContext)
   plug(Plug.MethodOverride)
   plug(Plug.Head)
 
   plug(:clear_cookies, [])
 
   plug(EllieWeb.Router)
-
-  @doc """
-  Callback invoked for dynamically configuring the endpoint.
-
-  It receives the endpoint configuration and checks if
-  configuration should be loaded from the system environment.
-  """
-  def init(_key, config) do
-    if config[:load_from_system_env] do
-      port = System.get_env("PORT") || raise "expected the PORT environment variable to be set"
-      {:ok, Keyword.put(config, :http, [:inet6, port: port])}
-    else
-      {:ok, config}
-    end
-  end
 
   def clear_cookies(conn, _opts) do
     conn

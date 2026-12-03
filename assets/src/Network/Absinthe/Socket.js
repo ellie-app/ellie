@@ -2,8 +2,8 @@ export default {
   start: app => {
     const initialize = ({ url, token, doc }) => {
       return Promise.all([
-        import(/* webpackChunkName: "phoenix" */ "phoenix"),
-        import(/* webpackChunkName: "absinthe-socket" */ "@absinthe/socket")
+        import("phoenix"),
+        import("@absinthe/socket")
       ]).then(([Phoenix, AbsintheSocket]) => {
         const phoenixSocket = new Phoenix.Socket(url, { params: { token } });
         const absintheSocket = AbsintheSocket.create(phoenixSocket);

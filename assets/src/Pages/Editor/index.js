@@ -4,7 +4,7 @@
  * 2. Get topological sort of imports, somehow
  * 2. Iterate each module name and see if there are corresponding auxillary code files
  *    - JavaScript files can expose `imports`, `flags`, and `start`. The `imports`
- *      function lets you do async imports so you can take advantage of Webpack's
+ *      function lets you do async imports so you can take advantage of the bundler's
  *      code splitting. The `flags` function lets you add values to the flags that
  *      will be passed to start the app. The `start` function takes the started app
  *      and does whatever it wants. Maybe it's making a custom element. Maybe it's
@@ -15,6 +15,7 @@
  *    topological order of module imports.
  */
 
+import "../../Platform/RequestIdleCallback";
 import NetworkAbsintheSocket from "../../Network/Absinthe/Socket";
 import EllieUiIcon from "../../Ellie/Ui/Icon";
 import EllieUiMenu from "../../Ellie/Ui/Menu";
@@ -22,14 +23,14 @@ import EllieUiCopyText from "../../Ellie/Ui/CopyText";
 import EllieUiSplitPane from "../../Ellie/Ui/SplitPane";
 import EllieUiCodeEditor from "../../Ellie/Ui/CodeEditor";
 import EllieUiOutput from "../../Ellie/Ui/Output";
-import EllieConstants from "../../Ellie/Constants";
-import "../../Ellie/Ui/CodeEditor.css";
-import "./Views/Setup.css";
-import "./Main.css";
+import * as Styles from "../../Platform/Styles";
+import codeEditorCss from "../../Ellie/Ui/CodeEditor.css?inline";
+import setupCss from "./Views/Setup.css?inline";
+import mainCss from "./Main.css?inline";
 import Main from "./Main";
 import { Elm } from "./Main.elm";
 
-__webpack_public_path__ = EllieConstants.publicPath();
+Styles.inject(codeEditorCss, setupCss, mainCss);
 
 document.addEventListener("DOMContentLoaded", () => {
   let flags = {};

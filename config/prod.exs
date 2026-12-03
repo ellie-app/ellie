@@ -1,16 +1,10 @@
-use Mix.Config
+import Config
 
-config :logger,
-  level: :info,
-  handle_sasl_reports: true,
-  handle_otp_reports: true
+config :logger, level: :info
 
 config :ellie, EllieWeb.Endpoint,
   cache_static_manifest: "priv/static/manifest.json",
-  server: true,
-  version: Application.spec(:ellie, :vsn)
+  server: true
 
-config :ellie, Ellie.Repo,
-  adapter: Ecto.Adapters.Postgres,
-  ssl: true,
-  pool_size: 5
+# Runtime production configuration, including reading
+# of environment variables, is done in config/runtime.exs.

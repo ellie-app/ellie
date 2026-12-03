@@ -1,8 +1,6 @@
-import CustomElements from '../../Platform/CustomElements'
-
 export default {
   start(app) {
-    CustomElements.define('ellie-ui-menu', (HTMLElement) => class extends HTMLElement {
+    customElements.define('ellie-ui-menu', class extends HTMLElement {
       constructor() {
         super()
         this._isOpen = false

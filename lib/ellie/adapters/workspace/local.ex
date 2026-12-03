@@ -175,7 +175,7 @@ defmodule Ellie.Adapters.Workspace.Local do
 
   # SERVER
 
-  def start_link() do
+  def start_link(_opts \\ []) do
     GenServer.start_link(__MODULE__, :ok, name: __MODULE__)
   end
 
@@ -214,7 +214,7 @@ defmodule Ellie.Adapters.Workspace.Local do
     end
   end
 
-  def handle_info(message, state) do
-    super(message, state)
+  def handle_info(_message, state) do
+    {:noreply, state}
   end
 end

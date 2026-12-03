@@ -2,20 +2,19 @@ defmodule Ellie do
   use Application
 
   def start(_type, _args) do
-    import Supervisor.Spec
-
     children = [
-      supervisor(Elm, []),
-      supervisor(Ellie.Repo, []),
-      supervisor(EllieWeb.Endpoint, []),
-      supervisor(Absinthe.Subscription, [EllieWeb.Endpoint]),
-      worker(Ellie.Adapters.Embed.Local, []),
-      worker(Ellie.Adapters.Workspace.Local, []),
-      worker(EllieWeb.Scheduler, []),
-      worker(Task, [&Ellie.Domain.Search.reload/0], restart: :temporary)
+      Elm,
+      Ellie.Repo,
+      {Phoenix.PubSub, name: Ellie.PubSub},
+      EllieWeb.Endpoint,
+      {Absinthe.Subscription, EllieWeb.Endpoint},
+      Ellie.Adapters.Embed.Local,
+      Ellie.Adapters.Workspace.Local,
+      EllieWeb.Scheduler,
+      {Task, &Ellie.Domain.Search.reload/0}
     ]
 
-    :ok = :error_logger.add_report_handler(Sentry.Logger)
+    :logger.add_handler(:sentry_handler, Sentry.LoggerHandler, %{})
 
     opts = [strategy: :one_for_one, name: Ellie.Supervisor]
     Supervisor.start_link(children, opts)
