@@ -3,7 +3,7 @@ defmodule Elm.Docs do
 end
 
 defmodule Elm.Docs.Module do
-  defstruct [:name, :comment, :unions, :aliases, :unions, :aliases, :values, :binops]
+  defstruct [:name, :comment, :unions, :aliases, :values, :binops]
 
   @type t :: %Elm.Docs.Module{
           name: String.t(),

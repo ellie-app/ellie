@@ -3,7 +3,7 @@ defmodule Ellie.Types.PrettyId do
 
   @opaque t :: %__MODULE__{value: integer}
 
-  @behaviour Ecto.Type
+  use Ecto.Type
 
   def type, do: :bigint
 

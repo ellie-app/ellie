@@ -1,26 +1,20 @@
-use Mix.Config
+import Config
 
 # For development, we disable any cache and enable
 # debugging and code reloading.
 #
 # The watchers configuration can be used to run external
-# watchers to your application. For example, we use it
-# with brunch.io to recompile .js and .css sources.
+# watchers to your application.
 config :ellie, EllieWeb.Endpoint,
   http: [port: 4000],
   url: [port: 4000],
-  static_url: [scheme: "http", host: "localhost", port: 8080],
   debug_errors: true,
   code_reloader: true,
   check_origin: false,
   watchers: [
     npm: [
       "run",
-      "graphql",
-      cd: Path.expand("../assets", __DIR__)
-    ],
-    npm: [
-      "start",
+      "watch",
       cd: Path.expand("../assets", __DIR__)
     ]
   ]
@@ -44,7 +38,6 @@ config :phoenix, :stacktrace_depth, 20
 
 # Configure your database
 config :ellie, Ellie.Repo,
-  adapter: Ecto.Adapters.Postgres,
   username: "postgres",
   password: "postgres",
   database: "ellie",

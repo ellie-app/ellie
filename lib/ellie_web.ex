@@ -19,34 +19,24 @@ defmodule EllieWeb do
 
   def controller do
     quote do
-      use Phoenix.Controller, namespace: EllieWeb
+      use Phoenix.Controller, formats: [html: "View", json: "View"]
       import Plug.Conn
-      import EllieWeb.Router.Helpers
     end
   end
 
   def view do
     quote do
       use Phoenix.View, root: "lib/ellie_web/templates", pattern: "**/*", namespace: EllieWeb
-      use Phoenix.HTML
-      import EllieWeb.Router.Helpers
-      import EllieWeb.ErrorHelpers
+      import Phoenix.HTML
+      import Phoenix.VerifiedRoutes, only: [static_url: 2]
     end
   end
 
   def router do
     quote do
-      use Phoenix.Router
+      use Phoenix.Router, helpers: false
       import Plug.Conn
       import Phoenix.Controller
-      use Plug.ErrorHandler
-      use Sentry.Plug
-    end
-  end
-
-  def channel do
-    quote do
-      use Phoenix.Channel
     end
   end
 

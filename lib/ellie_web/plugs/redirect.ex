@@ -13,6 +13,7 @@ defmodule EllieWeb.Plugs.Redirect do
         |> Phoenix.Controller.redirect(
           external: "#{conn.scheme}://#{bare_domain}#{conn.request_path}"
         )
+        |> halt()
 
       _ ->
         conn

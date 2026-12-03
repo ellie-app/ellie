@@ -1,3 +1,5 @@
-elixir 1.7.2-otp-21
-postgres 9.6.9
+erlang 29.1.2
+elixir 1.20.4-otp-29
+nodejs 24.8.0
+postgres 15.3
 elm 0.19.1

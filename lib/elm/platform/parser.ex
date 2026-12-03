@@ -1,5 +1,4 @@
 defmodule Elm.Platform.Parser do
-  use Combine, parsers: [:text]
   alias Data.Json.Decode
   alias Data.Function
   alias Elm.Docs.Binop
@@ -12,34 +11,18 @@ defmodule Elm.Platform.Parser do
   alias Elm.Name
 
   def module_name(text) do
-    text
-    |> run(module_name_parser())
-    |> with_default("Main")
+    header =
+      ~r/\A(?:port[ \t]+|effect[ \t]+)?module[ \t]+([A-Z][a-zA-Z0-9_]*(?:\.[A-Z][a-zA-Z0-9_]*)*)/
+
+    case Regex.run(header, text, capture: :all_but_first) do
+      [name] -> name
+      nil -> "Main"
+    end
   end
 
   def module_path(text) do
     String.replace(module_name(text), ".", "/") <> ".elm"
   end
-
-  defp module_name_parser() do
-    choice([
-      ignore(string("module")),
-      ignore(string("port")) |> ignore(spaces()) |> ignore(string("module")),
-      ignore(string("effect")) |> ignore(spaces()) |> ignore(string("module"))
-    ])
-    |> ignore(spaces())
-    |> map(sep_by1(word_of(~r/[A-Z][a-zA-Z0-9_]+/), char(".")), &Enum.join(&1, "."))
-  end
-
-  defp run(text, parser) do
-    case Combine.parse(text, parser) do
-      {:error, _} -> nil
-      stuff -> List.first(stuff)
-    end
-  end
-
-  defp with_default(nil, a), do: a
-  defp with_default(a, _a), do: a
 
   def searchables_json(body) do
     Decode.decode_string(body, searchables_decoder())

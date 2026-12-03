@@ -2,6 +2,8 @@ defmodule Elm.Platform.Local19 do
   alias Elm.Project
   alias Elm.Name
   alias Elm.Package
+  alias Elm.Platform.Binaries
+  alias Elm.Platform.Exec
   alias Elm.Platform.Parser
   alias Elm.Version
   require Logger
@@ -59,33 +61,20 @@ defmodule Elm.Platform.Local19 do
         File.mkdir_p!(Path.join(root, Path.dirname(entry)))
         File.write!(Path.join(root, entry), source)
 
-        binary = Path.join(base_path(), "elm")
-
-        args = [
-          "--num",
-          "1",
-          binary,
-          "make",
-          entry,
-          "--debug",
-          "--output",
-          output,
-          "--report",
-          "json"
-        ]
-
-        options = [dir: root, out: :string, err: :string]
-        result = Porcelain.exec("sysconfcpus", args, options)
+        result =
+          Exec.run(
+            elm(),
+            ["make", entry, "--debug", "--output", output, "--report", "json"],
+            dir: root,
+            single_cpu: true
+          )
 
         Logger.info(
           "elm make\nexit: #{result.status}\nstdout: #{result.out}\nstderr: #{result.err}\n"
         )
 
         case result do
-          %Porcelain.Result{err: err, status: 0} ->
-            {:ok, parse_error(err)}
-
-          %Porcelain.Result{err: err, status: 1} ->
+          %Exec.Result{err: err, status: status} when status in [0, 1] ->
             {:ok, parse_error(err)}
 
           _ ->
@@ -99,13 +88,8 @@ defmodule Elm.Platform.Local19 do
 
   @spec format(String.t()) :: {:ok, String.t()} | :error
   def format(code) do
-    binary = Path.join(base_path(), "elm-format")
-    args = ["--stdin"]
-    options = [in: code, out: :string, err: :string]
-    result = Porcelain.exec(binary, args, options)
-
-    case result do
-      %Porcelain.Result{err: "", out: out, status: 0} ->
+    case Exec.run(Binaries.path("0.19.1", "elm-format"), ["--stdin"], in: code) do
+      %Exec.Result{err: "", out: out, status: 0} ->
         {:ok, out}
 
       _ ->
@@ -115,39 +99,27 @@ defmodule Elm.Platform.Local19 do
 
   # Helpers
 
-  defp install_missing_deps(root, missing_deps) do
-    case missing_deps do
-      [] ->
-        :ok
+  defp install_missing_deps(_root, []), do: :ok
 
-      [head | tail] ->
-        binary = Path.join(base_path(), "elm")
-        package = "#{head.name.user}/#{head.name.project}"
-        args = ["install", package]
-        options = [out: :string, err: :string, dir: root, in: "Y"]
+  defp install_missing_deps(root, [head | tail]) do
+    package = "#{head.name.user}/#{head.name.project}"
 
-        result =
-          case Porcelain.exec(binary, args, options) do
-            %Porcelain.Result{status: 0} ->
-              install_missing_deps(root, tail)
+    case Exec.run(elm(), ["install", package], dir: root, in: "Y") do
+      %Exec.Result{status: 0} ->
+        install_missing_deps(root, tail)
 
-            %Porcelain.Result{err: err, status: 1} ->
-              Logger.error("elm install error: #{err} \n")
-
-              :error
-          end
+      %Exec.Result{err: err} ->
+        Logger.error("elm install error: #{err} \n")
+        :error
     end
   end
 
   defp elm_init(root) do
-    binary = Path.join(base_path(), "elm")
-    args = ["init"]
-    options = [out: :string, err: :string, dir: root, in: "Y"]
-    result = Porcelain.exec(binary, args, options)
+    result = Exec.run(elm(), ["init"], dir: root, in: "Y")
     Logger.info("elm init\nexit: #{inspect(result)}\n")
 
     case result do
-      %Porcelain.Result{status: 0} ->
+      %Exec.Result{status: 0} ->
         case File.cp(Path.join(root, "elm.json"), Path.join(root, "elm.json.original")) do
           :ok ->
             :ok
@@ -163,7 +135,7 @@ defmodule Elm.Platform.Local19 do
             {:error, reason}
         end
 
-      %Porcelain.Result{status: other} ->
+      %Exec.Result{status: other} ->
         Sentry.capture_message("elm init process error",
           extra: %{
             stderr: result.err,
@@ -174,13 +146,6 @@ defmodule Elm.Platform.Local19 do
         )
 
         {:error, "init exited with code #{other}"}
-
-      {:error, reason} ->
-        Sentry.capture_message("elm init startup error",
-          extra: %{reason: reason, elm_version: "0.19.1"}
-        )
-
-        {:error, reason}
     end
   end
 
@@ -195,39 +160,11 @@ defmodule Elm.Platform.Local19 do
     |> MapSet.new()
   end
 
-  defp make_deps_map(deps) do
-    Enum.reduce(deps, %{}, fn next, deps ->
-      Map.put(deps, Name.to_string(next.name), Version.to_string(next.version))
-    end)
-  end
-
   defp read_project!(root) do
     root
     |> Path.join("elm.json")
     |> File.read!()
-    |> Poison.decode!()
-  end
-
-  defp write_project!(project_json, root) do
-    root
-    |> Path.join("elm.json")
-    |> File.write!(Poison.encode!(project_json))
-  end
-
-  defp default_project() do
-    %{
-      "type" => "application",
-      "elm-version" => "0.19.1",
-      "source-directories" => ["src"],
-      "dependencies" => %{
-        "direct" => %{},
-        "indirect" => %{}
-      },
-      "test-dependencies" => %{
-        "direct" => %{},
-        "indirect" => %{}
-      }
-    }
+    |> Jason.decode!()
   end
 
   defp parse_error(input) do
@@ -235,7 +172,7 @@ defmodule Elm.Platform.Local19 do
     |> String.split("\n")
     |> Enum.flat_map(fn line ->
       if String.starts_with?(line, "{") do
-        data = Poison.decode!(line)
+        data = Jason.decode!(line)
 
         case Map.fetch!(data, "type") do
           "compile-errors" ->
@@ -308,5 +245,5 @@ defmodule Elm.Platform.Local19 do
     {:styled, style, string}
   end
 
-  defp base_path, do: Path.join(:code.priv_dir(:ellie), "bin/0.19.1")
+  defp elm, do: Binaries.path("0.19.1", "elm")
 end
