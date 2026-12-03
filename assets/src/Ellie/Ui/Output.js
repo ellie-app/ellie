@@ -1,5 +1,3 @@
-import CustomElements from "../../Platform/CustomElements";
-
 export default {
   start(app) {
     app.ports.ellieUiOutputOut.subscribe(data => {
@@ -204,131 +202,130 @@ export default {
     //   return hex
     // }
 
-    CustomElements.define(
+    customElements.define(
       "ellie-ui-output",
-      HTMLElement =>
-        class extends HTMLElement {
-          constructor() {
-            super();
-            this._html = null;
-            this._elmSource = null;
-            this._debug = false;
-            this._url = null;
-            this._attached = false;
-            this._onMessage = this._onMessage.bind(this);
-            this._idleCallback = null;
-          }
+      class extends HTMLElement {
+        constructor() {
+          super();
+          this._html = null;
+          this._elmSource = null;
+          this._debug = false;
+          this._url = null;
+          this._attached = false;
+          this._onMessage = this._onMessage.bind(this);
+          this._idleCallback = null;
+        }
 
-          get html() {
-            return this._html;
-          }
+        get html() {
+          return this._html;
+        }
 
-          set html(value) {
-            if (this._html === value) return;
-            this._html = value;
-            if (!this._attached) return;
-            this._update();
-          }
+        set html(value) {
+          if (this._html === value) return;
+          this._html = value;
+          if (!this._attached) return;
+          this._update();
+        }
 
-          get elmSource() {
-            return this._elmSource;
-          }
+        get elmSource() {
+          return this._elmSource;
+        }
 
-          set elmSource(value) {
-            if (this._elmSource === value) return;
-            this._elmSource = value;
-            if (!this._attached) return;
-            this._update();
-          }
+        set elmSource(value) {
+          if (this._elmSource === value) return;
+          this._elmSource = value;
+          if (!this._attached) return;
+          this._update();
+        }
 
-          get debug() {
-            return this._debug;
-          }
+        get debug() {
+          return this._debug;
+        }
 
-          set debug(value) {
-            this._debug = value;
-            if (!this._attached) return;
-            if (value) {
-              iframe.contentWindow.postMessage(
-                { tag: "SwitchToDebugger" },
-                window.location.origin
-              );
-            } else {
-              iframe.contentWindow.postMessage(
-                { tag: "SwitchToProgram" },
-                window.location.origin
-              );
-            }
-          }
-
-          connectedCallback() {
-            this.appendChild(iframe);
-            this._attached = true;
-            window.addEventListener("message", this._onMessage);
-            iframe.addEventListener("load", this._onLoad);
-            this._update();
-            this.setAttribute("data-connected", "");
-          }
-
-          disconnectedCallback() {
-            window.removeEventListener("message", this._onMessage);
-            this.removeChild(iframe);
-            cancelIdleCallback(this._idleCallback);
-            this.removeAttribute("data-connected");
-          }
-
-          reload() {
-            iframe.src = iframe.src;
-          }
-
-          _onMessage(e) {
-            switch (e.data.tag) {
-              case "LogReceived":
-                this.dispatchEvent(
-                  new CustomEvent("log", { detail: e.data.contents })
-                );
-                return;
-              case "Ready":
-                this._canDebug = e.data.contents.canDebug;
-                this.dispatchEvent(
-                  new CustomEvent("canDebug", {
-                    detail: e.data.contents.canDebug
-                  })
-                );
-                this._onReady();
-                return;
-              case "RuntimeException":
-                this.dispatchEvent(
-                  new CustomEvent("runtimeException", {
-                    detail: e.data.contents.message
-                  })
-                );
-            }
-          }
-
-          _onReady() {
-            if (this._debug && this._canDebug) {
-              iframe.contentWindow.postMessage(
-                { tag: "SwitchToDebugger" },
-                window.location.origin
-              );
-            } else {
-              iframe.contentWindow.postMessage(
-                { tag: "SwitchToProgram" },
-                window.location.origin
-              );
-            }
-          }
-
-          _update() {
-            cancelIdleCallback(this._idleCallback);
-            this._idleCallback = requestIdleCallback(() => {
-              URL.revokeObjectURL(this._url);
-              this._url = fixHtml(this._html, this._elmSource);
-              iframe.src = this._url;
-            });
+        set debug(value) {
+          this._debug = value;
+          if (!this._attached) return;
+          if (value) {
+            iframe.contentWindow.postMessage(
+              { tag: "SwitchToDebugger" },
+              window.location.origin
+            );
+          } else {
+            iframe.contentWindow.postMessage(
+              { tag: "SwitchToProgram" },
+              window.location.origin
+            );
           }
         }
+
+        connectedCallback() {
+          this.appendChild(iframe);
+          this._attached = true;
+          window.addEventListener("message", this._onMessage);
+          iframe.addEventListener("load", this._onLoad);
+          this._update();
+          this.setAttribute("data-connected", "");
+        }
+
+        disconnectedCallback() {
+          window.removeEventListener("message", this._onMessage);
+          this.removeChild(iframe);
+          cancelIdleCallback(this._idleCallback);
+          this.removeAttribute("data-connected");
+        }
+
+        reload() {
+          iframe.src = iframe.src;
+        }
+
+        _onMessage(e) {
+          switch (e.data.tag) {
+            case "LogReceived":
+              this.dispatchEvent(
+                new CustomEvent("log", { detail: e.data.contents })
+              );
+              return;
+            case "Ready":
+              this._canDebug = e.data.contents.canDebug;
+              this.dispatchEvent(
+                new CustomEvent("canDebug", {
+                  detail: e.data.contents.canDebug
+                })
+              );
+              this._onReady();
+              return;
+            case "RuntimeException":
+              this.dispatchEvent(
+                new CustomEvent("runtimeException", {
+                  detail: e.data.contents.message
+                })
+              );
+          }
+        }
+
+        _onReady() {
+          if (this._debug && this._canDebug) {
+            iframe.contentWindow.postMessage(
+              { tag: "SwitchToDebugger" },
+              window.location.origin
+            );
+          } else {
+            iframe.contentWindow.postMessage(
+              { tag: "SwitchToProgram" },
+              window.location.origin
+            );
+          }
+        }
+
+        _update() {
+          cancelIdleCallback(this._idleCallback);
+          this._idleCallback = requestIdleCallback(() => {
+            URL.revokeObjectURL(this._url);
+            this._url = fixHtml(this._html, this._elmSource);
+            iframe.src = this._url;
+          });
+        }
+      }
     );
   }
 };

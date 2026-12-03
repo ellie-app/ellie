@@ -1,8 +1,6 @@
-import CustomElements from '../../Platform/CustomElements'
-
 export default {
   start(app) {
-    CustomElements.define('ellie-ui-copy-text', (HTMLElement) => class extends HTMLElement {
+    customElements.define('ellie-ui-copy-text', class extends HTMLElement {
       constructor() {
         super()
         this._timeout = null

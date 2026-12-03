@@ -8,27 +8,27 @@
     "elm-version": "0.19.1",
     "dependencies": {
         "direct": {
-            "Skinney/murmur3": "2.0.8",
             "elm/browser": "1.0.2",
-            "elm/core": "1.0.2",
-            "elm/html": "1.0.0",
+            "elm/core": "1.0.5",
+            "elm/html": "1.0.1",
             "elm/http": "2.0.0",
-            "elm/json": "1.1.2",
+            "elm/json": "1.1.4",
             "elm/parser": "1.1.0",
             "elm/svg": "1.0.1",
             "elm/time": "1.0.0",
             "elm/url": "1.0.0",
-            "elm-community/list-extra": "8.1.0",
-            "folkertdev/elm-deque": "3.0.0",
+            "elm-community/list-extra": "8.7.0",
+            "folkertdev/elm-deque": "3.0.1",
             "jinjor/elm-debounce": "3.0.0",
             "lukewestby/elm-string-interpolate": "1.0.4",
-            "rtfeldman/elm-css": "16.0.0"
+            "robinheghan/murmur3": "1.0.0",
+            "rtfeldman/elm-css": "16.1.1"
         },
         "indirect": {
-            "elm/bytes": "1.0.7",
-            "elm/file": "1.0.3",
+            "elm/bytes": "1.0.8",
+            "elm/file": "1.0.5",
             "elm/regex": "1.0.0",
-            "elm/virtual-dom": "1.0.2",
+            "elm/virtual-dom": "1.0.6",
             "rtfeldman/elm-hex": "1.0.0"
         }
     },

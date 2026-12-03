@@ -1,14 +1,15 @@
+import "../../Platform/RequestIdleCallback";
 import NetworkAbsintheSocket from "../../Network/Absinthe/Socket";
 import EllieUiIcon from "../../Ellie/Ui/Icon";
 import EllieUiCodeEditor from "../../Ellie/Ui/CodeEditor";
 import EllieUiOutput from "../../Ellie/Ui/Output";
-import EllieConstants from "../../Ellie/Constants";
 import PagesEmbedMain from "./Main";
-import "../../Ellie/Ui/CodeEditor.css";
-import "../../Ellie/Ui/Logo.css";
+import * as Styles from "../../Platform/Styles";
+import codeEditorCss from "../../Ellie/Ui/CodeEditor.css?inline";
+import logoCss from "../../Ellie/Ui/Logo.css?inline";
 import { Elm } from "./Main.elm";
 
-__webpack_public_path__ = EllieConstants.publicPath();
+Styles.inject(codeEditorCss, logoCss);
 
 document.addEventListener("DOMContentLoaded", () => {
   let flags = {};
