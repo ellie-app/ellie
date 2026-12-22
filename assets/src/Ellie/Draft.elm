@@ -14,7 +14,7 @@ that was never saved).
 
 import Ellie.Package as Package exposing (Package)
 import Json.Decode as Decode exposing (Decoder)
-import Json.Decode.Pipeline as Pipeline
+import Json.Decode.Pipeline as Decode
 import Json.Encode as Encode
 
 
@@ -50,10 +50,10 @@ before they had packages get the defaults.
 decoder : Decoder Draft
 decoder =
     Decode.succeed Draft
-        |> Pipeline.optional "title" Decode.string ""
-        |> Pipeline.required "elm" Decode.string
-        |> Pipeline.required "html" Decode.string
-        |> Pipeline.optional "packages" (Decode.list Package.decoder) defaultPackages
+        |> Decode.optional "title" Decode.string ""
+        |> Decode.required "elm" Decode.string
+        |> Decode.required "html" Decode.string
+        |> Decode.optional "packages" (Decode.list Package.decoder) defaultPackages
 
 
 {-| The ID of the revision a draft started from; drafts from before saving

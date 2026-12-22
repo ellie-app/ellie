@@ -18,7 +18,7 @@ import Ellie.Package as Package exposing (Package)
 import Ellie.Source as Source
 import Http
 import Json.Decode as Decode exposing (Decoder)
-import Json.Decode.Pipeline as Pipeline
+import Json.Decode.Pipeline as Decode
 import Json.Encode as Encode
 import Url
 
@@ -73,13 +73,13 @@ directPackagesDecoder =
 decoder : Decoder Revision
 decoder =
     Decode.succeed Revision
-        |> Pipeline.required "id" Decode.string
-        |> Pipeline.custom
+        |> Decode.required "id" Decode.string
+        |> Decode.custom
             (Decode.succeed Draft
-                |> Pipeline.required "title" Decode.string
-                |> Pipeline.required "elmCode" (Decode.map Source.withModule Decode.string)
-                |> Pipeline.required "htmlCode" Decode.string
-                |> Pipeline.required "elmJson"
+                |> Decode.required "title" Decode.string
+                |> Decode.required "elmCode" (Decode.map Source.withModule Decode.string)
+                |> Decode.required "htmlCode" Decode.string
+                |> Decode.required "elmJson"
                     (Decode.string
                         |> Decode.andThen
                             (\elmJson ->

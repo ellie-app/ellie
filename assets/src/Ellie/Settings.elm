@@ -15,7 +15,7 @@ appearance resolves to on `<html>`.
 -}
 
 import Json.Decode as Decode exposing (Decoder)
-import Json.Decode.Pipeline as Pipeline
+import Json.Decode.Pipeline as Decode
 import Json.Encode as Encode
 
 
@@ -167,12 +167,12 @@ appearanceDecoder =
             )
 
 
-{-| Like `Pipeline.optional`, but a value this version can't read (a theme
+{-| Like `Decode.optional`, but a value this version can't read (a theme
 that no longer exists, say) also falls back, instead of failing every setting.
 -}
 withDefault : String -> Decoder a -> a -> Decoder (a -> b) -> Decoder b
 withDefault key field fallback =
-    Pipeline.custom (Decode.oneOf [ Decode.field key field, Decode.succeed fallback ])
+    Decode.custom (Decode.oneOf [ Decode.field key field, Decode.succeed fallback ])
 
 
 enum : List a -> (a -> String) -> Decoder a
