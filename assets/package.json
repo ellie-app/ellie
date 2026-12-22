@@ -1,40 +1,24 @@
 {
-  "name": "ellie",
-  "description": "ellie-app.com",
-  "repository": "https://github.com/ellie-app/ellie.git",
-  "version": "1.0.0",
-  "license": "BSD-3-Clause",
+  "private": true,
+  "type": "module",
   "scripts": {
-    "build": "webpack --mode production --config webpack.prod.config.js",
-    "start": "webpack-dev-server --mode development --config webpack.dev.config.js",
-    "graphql": "elm-graphql --introspection-file ../priv/graphql/schema.json --base Ellie.Api --output ./elm-stuff/generated/dillonkearns/graphql"
+    "start": "vite",
+    "build": "vite build"
   },
   "dependencies": {
-    "@absinthe/socket": "^0.2.0",
-    "@babel/core": "^7.7.4",
-    "@babel/preset-env": "^7.7.4",
-    "@dillonkearns/elm-graphql": "^3.2.0",
-    "@webcomponents/custom-elements": "1.1.0",
-    "babel-loader": "^8.0.6",
-    "codemirror": "github:tbash/CodeMirror#prebuild",
-    "compression-webpack-plugin": "^1.1.11",
-    "copy-webpack-plugin": "4.5.1",
-    "css-loader": "^3.2.0",
-    "elm": "^0.19.1-3",
-    "elm-format": "^0.8.2",
-    "elm-webpack-loader": "^6.0.1",
-    "jszip": "3.1.5",
-    "newless": "0.3.0",
-    "opbeat-js": "3.1.4",
-    "phoenix": "1.3.0",
-    "string-replace-webpack-plugin": "0.1.3",
-    "style-loader": "0.18.2",
-    "svg-inline-loader": "0.8.0",
-    "sw-toolbox": "3.6.0",
-    "terser-webpack-plugin": "^1.1.0",
-    "webpack": "^4.20.2",
-    "webpack-cli": "^3.2.1",
-    "webpack-dev-server": "^3.1.9",
-    "webpack-manifest-plugin": "^2.0.4"
+    "@bjorn3/browser_wasi_shim": "^0.4.2",
+    "@elm-tooling/elm-language-server": "^2.10.0",
+    "codemirror": "^5.65.21",
+    "fflate": "^0.8.4",
+    "focus-trap": "^8.2.6",
+    "path-browserify": "^1.0.1",
+    "vscode-jsonrpc": "^10.0.2"
+  },
+  "devDependencies": {
+    "@catppuccin/tailwindcss": "^1.0.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.5",
+    "vite-plugin-elm": "^4.1.1"
   }
 }

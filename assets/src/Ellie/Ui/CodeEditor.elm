@@ -1,246 +1,139 @@
 module Ellie.Ui.CodeEditor exposing
-    ( Attribute
-    , Completions
+    ( Config
+    , Jump
     , LinterMessage
-    , Located(..)
-    , Position
-    , Severity(..)
-    , Token(..)
-    , autocomplete
-    , completions
-    , id
-    , linterMessages
-    , mode
-    , noCompletions
-    , nowhere
-    , onAdvancedToken
-    , onChange
-    , onSettled
-    , onToken
-    , readOnly
-    , tabSize
-    , value
+    , Mode(..)
+    , Symbol
     , view
-    , vim
     )
 
-import Html.Styled as Html exposing (Html)
-import Html.Styled.Attributes as Attributes exposing (property)
-import Html.Styled.Events as Events exposing (on)
-import Json.Decode as Decode exposing (Decoder)
-import Json.Encode as Encode exposing (Value)
+import Html exposing (Html)
+import Html.Attributes as Attributes
+import Html.Events as Events
+import Json.Decode as Decode
+import Json.Decode.Pipeline as Pipeline
+import Json.Encode as Encode
 
 
-type Attribute msg
-    = Attr (Html.Attribute msg)
+type Mode
+    = Elm
+    | Html
 
 
-unattr : Attribute msg -> Html.Attribute msg
-unattr (Attr a) =
-    a
+{-| Positions are 1-based, as elm reports them.
+-}
+type alias LinterMessage =
+    { message : String
+    , from : { line : Int, column : Int }
+    , to : { line : Int, column : Int }
+    }
 
 
-id : String -> Attribute msg
-id =
-    Attributes.id >> Attr
+{-| A name in the code, as the language server describes it. `link` is its
+documentation, for names from packages.
+-}
+type alias Symbol =
+    { signature : String
+    , link : Maybe { label : String, url : String }
+    }
 
 
-value : String -> Attribute msg
-value =
-    Encode.string >> property "editorValue" >> Attr
-
-
-mode : String -> Attribute msg
-mode =
-    Encode.string >> property "mode" >> Attr
-
-
-vim : Bool -> Attribute msg
-vim isVim =
-    Attr <| property "vimMode" <| Encode.bool isVim
-
-
-tabSize : Int -> Attribute msg
-tabSize =
-    Encode.int >> property "tabSize" >> Attr
-
-
-readOnly : Attribute msg
-readOnly =
-    Attr <| property "readOnly" <| Encode.bool True
-
-
-linterMessages : List LinterMessage -> Attribute msg
-linterMessages messages =
-    Attr <| property "linterMessages" <| Encode.list linterMessageEncoder messages
-
-
-autocomplete : Completions -> Attribute msg
-autocomplete (Completions comps) =
-    Attr <| property "autocomplete" comps
-
-
-onChange : (String -> msg) -> Attribute msg
-onChange tagger =
-    Attr <| on "change" (Decode.map tagger (Decode.at [ "target", "editorValue" ] Decode.string))
-
-
-onToken : (Maybe String -> msg) -> Attribute msg
-onToken tagger =
-    Decode.string
-        |> Decode.nullable
-        |> Decode.at [ "target", "token" ]
-        |> Decode.map tagger
-        |> on "settled"
-        |> Attr
-
-
-onAdvancedToken : (Located Token -> msg) -> Attribute msg
-onAdvancedToken tagger =
-    Decode.at [ "target", "advancedToken" ] (locatedDecoder tokenDecoder)
-        |> Decode.map tagger
-        |> on "settled"
-        |> Attr
-
-
-onSettled : msg -> Attribute msg
-onSettled msg =
-    Attr <| on "settled" (Decode.succeed msg)
-
-
-view : List (Attribute msg) -> Html msg
-view attributes =
-    Html.node "code-editor" (List.map unattr attributes) []
-
-
-type Severity
-    = Error
-    | Warning
-
-
-type alias Position =
+{-| Moves the cursor to a 1-based position and scrolls it into view; each new
+`id` jumps once.
+-}
+type alias Jump =
     { line : Int
     , column : Int
+    , id : Int
     }
 
 
-type alias LinterMessage =
-    { severity : Severity
-    , message : String
-    , from : Position
-    , to : Position
+{-| Without `onChange` the editor is read only. `onSymbol` turns on
+elm-language-server for this editor (Elm only): a
+hover card for the name under the mouse, and the name under the cursor
+reported as it moves.
+-}
+type alias Config msg =
+    { value : String
+    , mode : Mode
+    , linterMessages : List LinterMessage
+    , fontSize : Int
+    , vimMode : Bool
+    , lineWrapping : Bool
+    , onChange : Maybe (String -> msg)
+    , onSymbol : Maybe (Maybe Symbol -> msg)
+    , jump : Maybe Jump
     }
 
 
-linterMessageEncoder : LinterMessage -> Value
-linterMessageEncoder linterMessage =
-    Encode.object
-        [ ( "severity", severityEncoder linterMessage.severity )
-        , ( "message", Encode.string linterMessage.message )
-        , ( "from", positionEncoder linterMessage.from )
-        , ( "to", positionEncoder linterMessage.to )
-        ]
-
-
-severityEncoder : Severity -> Value
-severityEncoder severity =
-    case severity of
-        Error ->
-            Encode.string "error"
-
-        Warning ->
-            Encode.string "warning"
-
-
-positionEncoder : Position -> Value
-positionEncoder position =
-    Encode.object
-        [ ( "line", Encode.int position.line )
-        , ( "ch", Encode.int position.column )
-        , ( "sticky", Encode.null )
-        ]
-
-
-positionDecoder : Decoder Position
-positionDecoder =
-    Decode.map2 Position
-        (Decode.field "line" Decode.int)
-        (Decode.field "ch" Decode.int)
-
-
-type Completions
-    = Completions Value
-
-
-completions : Located (List String) -> Completions
-completions (Located from to list) =
-    case list of
-        [] ->
-            noCompletions
-
-        stuff ->
-            Completions <|
-                Encode.object
-                    [ ( "from", positionEncoder from )
-                    , ( "to", positionEncoder to )
-                    , ( "list", Encode.list Encode.string stuff )
-                    ]
-
-
-noCompletions : Completions
-noCompletions =
-    Completions Encode.null
-
-
-type Located a
-    = Located Position Position a
-
-
-nowhere : a -> Located a
-nowhere a =
-    Located { line = 0, column = 0 } { line = 0, column = 0 } a
-
-
-locatedDecoder : Decoder a -> Decoder (Located a)
-locatedDecoder decoder =
-    Decode.map3 Located
-        (Decode.field "from" positionDecoder)
-        (Decode.field "to" positionDecoder)
-        decoder
-
-
-type Token
-    = Operator String
-    | UppercaseVar String (Maybe String)
-    | LowercaseVar String (Maybe String)
-    | Qualifier String
-    | Unknown
-
-
-tokenDecoder : Decoder Token
-tokenDecoder =
-    Decode.andThen
-        (\tipe ->
-            case tipe of
-                "Operator" ->
-                    Decode.map Operator
-                        (Decode.field "text" Decode.string)
-
-                "UppercaseVar" ->
-                    Decode.map2 UppercaseVar
-                        (Decode.field "text" Decode.string)
-                        (Decode.field "qualifier" (Decode.nullable Decode.string))
-
-                "LowercaseVar" ->
-                    Decode.map2 LowercaseVar
-                        (Decode.field "text" Decode.string)
-                        (Decode.field "qualifier" (Decode.nullable Decode.string))
-
-                "Qualifier" ->
-                    Decode.map Qualifier
-                        (Decode.field "text" Decode.string)
-
-                _ ->
-                    Decode.succeed Unknown
+view : Config msg -> Html msg
+view config =
+    Html.node "ellie-code-editor"
+        (List.filterMap identity
+            [ Maybe.map (\onChange -> Events.on "change" (Decode.map onChange (Decode.at [ "target", "editorValue" ] Decode.string))) config.onChange
+            , Maybe.map (\onSymbol -> Events.on "symbol" (Decode.map onSymbol (Decode.field "detail" (Decode.nullable symbolDecoder)))) config.onSymbol
+            ]
+            ++ [ Attributes.class "relative block h-full w-full"
+               , Attributes.property "editorValue" (Encode.string config.value)
+               , Attributes.property "mode" (Encode.string (modeToString config.mode))
+               , Attributes.property "linterMessages" (Encode.list encodeLinterMessage config.linterMessages)
+               , Attributes.property "fontSize" (Encode.int config.fontSize)
+               , Attributes.property "vimMode" (Encode.bool config.vimMode)
+               , Attributes.property "lineWrapping" (Encode.bool config.lineWrapping)
+               , Attributes.property "readOnly" (Encode.bool (config.onChange == Nothing))
+               , Attributes.property "languageServer" (Encode.bool (config.onSymbol /= Nothing))
+               , Attributes.property "jump" (Maybe.withDefault Encode.null (Maybe.map encodeJump config.jump))
+               ]
         )
-        (Decode.field "type" Decode.string)
+        []
+
+
+symbolDecoder : Decode.Decoder Symbol
+symbolDecoder =
+    Decode.succeed Symbol
+        |> Pipeline.required "signature" Decode.string
+        |> Pipeline.required "link"
+            (Decode.nullable
+                (Decode.succeed (\label url -> { label = label, url = url })
+                    |> Pipeline.required "label" Decode.string
+                    |> Pipeline.required "url" Decode.string
+                )
+            )
+
+
+modeToString : Mode -> String
+modeToString mode =
+    case mode of
+        Elm ->
+            "elm"
+
+        Html ->
+            "htmlmixed"
+
+
+encodeJump : Jump -> Encode.Value
+encodeJump { line, column, id } =
+    Encode.object
+        [ ( "line", Encode.int line )
+        , ( "column", Encode.int column )
+        , ( "id", Encode.int id )
+        ]
+
+
+{-| CodeMirror's lint addon takes 0-based `{ line, ch }`.
+-}
+encodeLinterMessage : LinterMessage -> Encode.Value
+encodeLinterMessage linterMessage =
+    let
+        position { line, column } =
+            Encode.object
+                [ ( "line", Encode.int (line - 1) )
+                , ( "ch", Encode.int (column - 1) )
+                ]
+    in
+    Encode.object
+        [ ( "severity", Encode.string "error" )
+        , ( "message", Encode.string linterMessage.message )
+        , ( "from", position linterMessage.from )
+        , ( "to", position linterMessage.to )
+        ]
