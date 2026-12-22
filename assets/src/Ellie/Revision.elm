@@ -15,6 +15,7 @@ direct packages, since the compiler works the rest out again.
 
 import Ellie.Draft exposing (Draft)
 import Ellie.Package as Package exposing (Package)
+import Ellie.Source as Source
 import Http
 import Json.Decode as Decode exposing (Decoder)
 import Json.Decode.Pipeline as Pipeline
@@ -76,7 +77,7 @@ decoder =
         |> Pipeline.custom
             (Decode.succeed Draft
                 |> Pipeline.required "title" Decode.string
-                |> Pipeline.required "elmCode" Decode.string
+                |> Pipeline.required "elmCode" (Decode.map Source.withModule Decode.string)
                 |> Pipeline.required "htmlCode" Decode.string
                 |> Pipeline.required "elmJson"
                     (Decode.string

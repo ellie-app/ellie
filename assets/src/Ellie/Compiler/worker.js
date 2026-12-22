@@ -2,16 +2,19 @@
 // One WASI instance per compile, over an in-memory filesystem that persists
 // between compiles so elm-stuff and package artifacts stay warm:
 //
-//   /elm.json, /src/Main.elm   the project
+//   /elm.json, /src            the project; its program is the one file in src
 //   /elm-stuff/...             written by elm
 //   /elm-home/0.19.3/packages  registry.dat, package sources, artifacts.dat
 //
 // elm.json lists the project's direct packages and, as indirect ones, what
-// they depend on, resolved from the packages in home.bin. Elm can't download
-// packages here yet, so a project needing any other package gets an error
-// report naming them instead of a compile.
+// they depend on, resolved from the packages in home.bin. Those are often newer
+// than the ones a project was saved with, and then it gets the newer ones, as
+// it always has in Ellie. Elm can't download packages here yet, so a project
+// needing any other package gets an error report naming them instead of a
+// compile.
 //
-// Messages in:  { source, packages: [{ name, version }] }
+// Messages in:  { source, path, packages: [{ name, version }] }
+//               path is the file elm wants the source in, for its module name
 // Messages out: { tag: "Ready", packages }       once loaded: home.bin's packages,
 //                                               [{ name, version, modules }]
 //             | { tag: "Project", elmJson }     the elm.json a compile uses
@@ -50,12 +53,14 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const ready = init();
 
-self.onmessage = async ({ data: { source, packages } }) => {
+self.onmessage = async ({ data: { source, path, packages } }) => {
   try {
     const { module, root, home } = await ready;
     const project = elmJson(home, packages);
     if (project.json) self.postMessage({ tag: "Project", elmJson: project.json });
-    self.postMessage(project.missing ? missingReport(project.missing) : compile(module, root, project.json, source));
+    self.postMessage(
+      project.missing ? missingReport(project.missing) : compile(module, root, project.json, path, source),
+    );
   } catch (error) {
     self.postMessage({ tag: "Crashed", message: String(error?.stack ?? error) });
   }
@@ -118,11 +123,18 @@ function compareVersions(a, b) {
   return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
 }
 
-// Direct packages as given; indirect ones are every package they need,
-// transitively, at the home.bin version their constraints allow.
+// The version to use for one a project asks for: the same, or the next one up.
+function availableVersion(home, name, version) {
+  return versionsOf(home, name)
+    .sort(compareVersions)
+    .find((candidate) => compareVersions(candidate, version) >= 0);
+}
+
+// Direct packages as given, or newer; indirect ones are every package they
+// need, transitively, at the home.bin version their constraints allow.
 function elmJson(home, packages) {
-  const direct = new Map(packages.map(({ name, version }) => [name, version]));
-  const missing = packages.filter(({ name, version }) => !versionsOf(home, name).includes(version));
+  const direct = new Map(packages.map(({ name, version }) => [name, availableVersion(home, name, version)]));
+  const missing = packages.filter(({ name }) => !direct.get(name));
   if (missing.length) return { missing };
 
   const indirect = new Map();
@@ -153,21 +165,21 @@ function elmJson(home, packages) {
 }
 
 // Shaped like elm's own --report=json for a general error.
+const failed = (title, message) => ({ tag: "Failed", report: { type: "error", path: "elm.json", title, message } });
+
 function missingReport(missing) {
+  // Every Elm 0.18 project has this package. Elm 0.19 has elm/core instead.
+  if (missing.some(({ name }) => name === "elm-lang/core")) {
+    return failed("ELM 0.18", [
+      "This project was written for Elm 0.18, which Ellie can't run anymore. Its code is still here to read and copy.",
+    ]);
+  }
   const list = missing.map(({ name, version }) => `    ${name} ${version}`).join("\n");
-  return {
-    tag: "Failed",
-    report: {
-      type: "error",
-      path: "elm.json",
-      title: "PACKAGES NOT DOWNLOADED",
-      message: [
-        "This project needs packages that Ellie can't download yet:\n\n",
-        { bold: false, underline: false, color: "yellow", string: list },
-        "\n\nFor now only the packages Ellie ships with compile. Remove these, or pick a version Ellie has.",
-      ],
-    },
-  };
+  return failed("PACKAGES NOT DOWNLOADED", [
+    "This project needs packages that Ellie can't download yet:\n\n",
+    { bold: false, underline: false, color: "yellow", string: list },
+    "\n\nFor now only the packages Ellie ships with compile. Remove these, or pick a version Ellie has.",
+  ]);
 }
 
 // home.bin: [u32 LE manifest length][manifest JSON: [{ path, size }]][bytes...]
@@ -180,17 +192,19 @@ function* unbundle(bundle) {
   }
 }
 
-function compile(module, root, json, source) {
+function compile(module, root, json, path, source) {
   // Rewritten only when it changes: a new elm.json makes elm check every
   // package again.
   const current = root.contents.get("elm.json");
   if (!current || decoder.decode(current.data) !== json) put(root, "elm.json", new TimedFile(encoder.encode(json)));
-  put(root, "src/Main.elm", new TimedFile(encoder.encode(source)));
+  // The last compile's program may have had another name.
+  root.contents.delete("src");
+  put(root, path, new TimedFile(encoder.encode(source)));
   root.contents.delete("out.js");
 
   let stderr = "";
   const wasi = new WASI(
-    ["elm", "make", "src/Main.elm", "--debug", "--output=out.js", "--report=json"],
+    ["elm", "make", path, "--debug", "--output=out.js", "--report=json"],
     ["ELM_HOME=/elm-home"],
     [
       new OpenFile(new File([])),

@@ -12,6 +12,7 @@ direct `packages` and what they depend on.
 
 import Ellie.Package as Package exposing (Package)
 import Ellie.Report as Report exposing (Report)
+import Ellie.Source as Source
 import Json.Decode as Decode exposing (Decoder)
 import Json.Decode.Pipeline as Pipeline
 import Json.Encode as Encode
@@ -25,6 +26,7 @@ compile { elm, packages } =
     compileProject <|
         Encode.object
             [ ( "elm", Encode.string elm )
+            , ( "path", Encode.string (Source.path elm) )
             , ( "packages", Encode.list Package.encode packages )
             ]
 
@@ -44,7 +46,7 @@ type alias Available =
 {-| `Ready` comes once, when the compiler has loaded, with the packages it has
 without downloading anything. `Project` comes before a compile's result, with
 the elm.json it uses, unless the project needs packages the compiler doesn't
-have.
+have. A package version older than the compiler's becomes the compiler's there.
 -}
 type Outcome
     = Ready (List Available)
