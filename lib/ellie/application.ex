@@ -13,6 +13,7 @@ defmodule Ellie.Application do
        repos: Application.fetch_env!(:ellie, :ecto_repos), skip: skip_migrations?()},
       Ellie.PackageSite,
       Ellie.Packages.Downloader,
+      EllieWeb.SaveLimit,
       # Start to serve requests, typically the last entry
       EllieWeb.Endpoint
     ]

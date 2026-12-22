@@ -52,6 +52,24 @@ defmodule EllieWeb.RevisionControllerTest do
       assert id != "BLKmFsQHtXqa1"
     end
 
+    test "stops an address after 10 MB in ten minutes, and only that one", %{conn: conn} do
+      save = fn address ->
+        conn
+        |> put_req_header("fly-client-ip", address)
+        |> post(~p"/api/revisions", params(%{"elmCode" => String.duplicate("x", 2_500_000)}))
+      end
+
+      for n <- 1..3, do: assert(json_response(save.("2001:db8:1:2::#{n}"), 201))
+
+      # The same customer: IPv6 addresses are given out by the /64.
+      refused = save.("2001:db8:1:2:3::4")
+      assert json_response(refused, 429)["errors"]["detail"]
+      assert get_resp_header(refused, "retry-after") == ["600"]
+
+      assert json_response(save.("2001:db8:1:3::1"), 201)
+      assert json_response(save.("203.0.113.7"), 201)
+    end
+
     test "refuses bodies over 1 MB", %{conn: conn} do
       huge = params(%{"elmCode" => String.duplicate("x", 1_000_001)})
 
