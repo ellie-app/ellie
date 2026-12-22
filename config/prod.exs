@@ -1,16 +1,19 @@
-use Mix.Config
+import Config
 
-config :logger,
-  level: :info,
-  handle_sasl_reports: true,
-  handle_otp_reports: true
-
+# Force using SSL in production. This also sets the "strict-security-transport" header,
+# known as HSTS. If you have a health check endpoint, you may want to exclude it below.
+# Note `:force_ssl` is required to be set at compile-time.
 config :ellie, EllieWeb.Endpoint,
-  cache_static_manifest: "priv/static/manifest.json",
-  server: true,
-  version: Application.spec(:ellie, :vsn)
+  force_ssl: [
+    rewrite_on: [:x_forwarded_proto],
+    exclude: [
+      # paths: ["/health"],
+      hosts: ["localhost", "127.0.0.1"]
+    ]
+  ]
 
-config :ellie, Ellie.Repo,
-  adapter: Ecto.Adapters.Postgres,
-  ssl: true,
-  pool_size: 5
+# Do not print debug messages in production
+config :logger, level: :info
+
+# Runtime production configuration, including reading
+# of environment variables, is done on config/runtime.exs.

@@ -1,58 +1,40 @@
 defmodule EllieWeb do
   @moduledoc """
-  The entrypoint for defining your web interface, such
-  as controllers, views, channels and so on.
-
-  This can be used in your application as:
+  The web interface: a JSON API under `/api` plus the Elm apps Vite builds.
 
       use EllieWeb, :controller
-      use EllieWeb, :view
-
-  The definitions below will be executed for every view,
-  controller, etc, so keep them short and clean, focused
-  on imports, uses and aliases.
-
-  Do NOT define functions inside the quoted expressions
-  below. Instead, define any helper function in modules
-  and import those modules here.
   """
 
-  def controller do
-    quote do
-      use Phoenix.Controller, namespace: EllieWeb
-      import Plug.Conn
-      import EllieWeb.Router.Helpers
-    end
-  end
-
-  def view do
-    quote do
-      use Phoenix.View, root: "lib/ellie_web/templates", pattern: "**/*", namespace: EllieWeb
-      use Phoenix.HTML
-      import EllieWeb.Router.Helpers
-      import EllieWeb.ErrorHelpers
-    end
-  end
+  def static_paths, do: ~w(favicon.ico favicon.svg robots.txt)
 
   def router do
     quote do
-      use Phoenix.Router
+      use Phoenix.Router, helpers: false
+
       import Plug.Conn
       import Phoenix.Controller
-      use Plug.ErrorHandler
-      use Sentry.Plug
     end
   end
 
-  def channel do
+  def controller do
     quote do
-      use Phoenix.Channel
+      use Phoenix.Controller, formats: [:json]
+
+      import Plug.Conn
+
+      unquote(verified_routes())
     end
   end
 
-  @doc """
-  When used, dispatch to the appropriate controller/view/etc.
-  """
+  def verified_routes do
+    quote do
+      use Phoenix.VerifiedRoutes,
+        endpoint: EllieWeb.Endpoint,
+        router: EllieWeb.Router,
+        statics: EllieWeb.static_paths()
+    end
+  end
+
   defmacro __using__(which) when is_atom(which) do
     apply(__MODULE__, which, [])
   end

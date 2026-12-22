@@ -1,18 +1,16 @@
-defmodule Ellie.Mixfile do
+defmodule Ellie.MixProject do
   use Mix.Project
 
   def project do
     [
       app: :ellie,
-      version: "0.0.1",
-      elixir: "1.7.2",
+      version: "0.1.0",
+      elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
-      compilers: [:phoenix] ++ Mix.compilers(),
-      build_embedded: Mix.env() == :prod,
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
       deps: deps(),
-      default_task: "phx.server"
+      listeners: [Phoenix.CodeReloader]
     ]
   end
 
@@ -21,8 +19,14 @@ defmodule Ellie.Mixfile do
   # Type `mix help compile.app` for more information.
   def application do
     [
-      mod: {Ellie, []},
-      extra_applications: [:logger, :runtime_tools, :porcelain, :sentry]
+      mod: {Ellie.Application, []},
+      extra_applications: [:logger, :runtime_tools]
+    ]
+  end
+
+  def cli do
+    [
+      preferred_envs: [precommit: :test]
     ]
   end
 
@@ -35,44 +39,37 @@ defmodule Ellie.Mixfile do
   # Type `mix help deps` for examples and options.
   defp deps do
     [
-      {:absinthe, "1.4.13"},
-      {:absinthe_plug, "1.4.4"},
-      {:absinthe_phoenix, "1.4.3"},
-      {:combine, "~> 0.10"},
-      {:cowboy, "~> 1.0"},
-      {:dataloader, "~> 1.0.0"},
-      {:distillery, "~> 2.0.10"},
-      {:httpoison, "~> 1.1"},
-      {:murmur, "~> 1.0"},
-      {:phoenix, "~> 1.3.2"},
-      {:phoenix_pubsub, "~> 1.0"},
-      {:phoenix_ecto, "~> 3.2"},
-      {:plug_proxy, "~> 0.3.0"},
-      {:postgrex, ">= 0.0.0"},
-      {:phoenix_html, "~> 2.10.0"},
-      {:phoenix_live_reload, "~> 1.0", only: :dev},
-      {:phoenix_markdown, "~> 1.0"},
-      {:poison, "~> 3.1"},
-      {:porcelain, "~> 2.0.3"},
-      {:quantum, "~> 2.2"},
-      {:timex, "~> 3.0"},
-      {:sweet_xml, "~> 0.6"},
-      {:sentry, "~> 6.2.1"}
+      {:phoenix, "~> 1.8.19"},
+      {:phoenix_ecto, "~> 4.5"},
+      {:ecto_sql, "~> 3.13"},
+      {:ecto_sqlite3, ">= 0.0.0"},
+      # Renders EllieWeb.ErrorHTML's plain-text error pages.
+      {:phoenix_html, "~> 4.1"},
+      {:jason, "~> 1.2"},
+      {:req, "~> 0.5"},
+      {:bandit, "~> 1.5"}
     ]
   end
 
   # Aliases are shortcuts or tasks specific to the current project.
-  # For example, to create, migrate and run the seeds file at once:
+  # For example, to install project dependencies and perform other setup tasks, run:
   #
-  #     $ mix ecto.setup
+  #     $ mix setup
   #
   # See the documentation for `Mix` for more info on aliases.
   defp aliases do
     [
-      "ecto.setup": ["ecto.create", "ecto.migrate", "run priv/repo/seeds.exs"],
+      setup: ["deps.get", "ecto.setup", "assets.setup"],
+      "assets.setup": ["cmd --cd assets npm install"],
+      "assets.build": ["cmd --cd assets npm run build"],
+      # A second machine would get its own volume, and so its own database.
+      deploy: ["assets.build", "cmd fly deploy --ha=false"],
+      "wasm.build": ["cmd --cd wasm ./build.sh"],
+      "wasm.test": ["cmd --cd wasm node --test test/parity.test.mjs"],
+      "ecto.setup": ["ecto.create", "ecto.migrate"],
       "ecto.reset": ["ecto.drop", "ecto.setup"],
-      test: ["ecto.create --quiet", "ecto.migrate", "test"],
-      generate_schema: ["absinthe.schema.json ./priv/graphql/schema.json"]
+      test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],
+      precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"]
     ]
   end
 end
