@@ -12,8 +12,7 @@ Tool versions are in `mise.toml`.
 
 ```sh
 mise install
-mix setup         # dependencies and database
-mix wasm.build    # the in-browser compiler, see below
+mix setup    # dependencies and database
 ```
 
 ## Development
@@ -34,7 +33,7 @@ Open http://localhost:8080. Vite serves the frontend there and passes API reques
 
 ## The in-browser compiler
 
-`mix wasm.build` writes three files to `assets/compiler`. Name one to build only that, as in `mix wasm.build packages`.
+`mix wasm.build` writes three files to `assets/compiler`. They're in git, so you only need it to change them. Name one to build only that, as in `mix wasm.build packages`.
 
 | Target | File | |
 |---|---|---|
