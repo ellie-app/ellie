@@ -22,7 +22,7 @@ kill_signal = "SIGTERM"
 
   [[http_service.checks]]
     method = "GET"
-    path = "/"
+    path = "/new"
     grace_period = "10s"
     interval = "30s"
     timeout = "5s"

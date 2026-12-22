@@ -11,13 +11,15 @@ import licenses from "./vite.licenses.js";
 // which serves the Elm apps and passes everything else Phoenix answers through
 // to :4000. Build: `mix assets.build` writes priv/static, which Phoenix serves.
 
-// /embed and /embed/:id are embed.html, as EllieWeb.AppController serves them.
-const embedRoute = {
-  name: "embed-route",
+// As EllieWeb.AppController has them: / redirects to /new, and /embed and
+// /embed/:id are embed.html.
+const routes = {
+  name: "routes",
   // Before Vite's own middlewares; returning a function would run it after.
   configureServer(server) {
-    server.middlewares.use((req, _res, next) => {
+    server.middlewares.use((req, res, next) => {
       const [path, query = ""] = req.url.split(/\?(.*)/s);
+      if (path === "/") return res.writeHead(302, { location: "/new" }).end();
       if (/^\/embed(\/[^/]*)?\/?$/.test(path)) req.url = `/embed.html${query && "?" + query}`;
       next();
     });
@@ -61,7 +63,7 @@ export default defineConfig({
   worker: { format: "es" },
   // The app's own Elm debugger would sit on top of the editor; user programs
   // get theirs from the in-browser compiler instead.
-  plugins: [elm({ debug: false }), tailwindcss(), embedRoute, licenses, precompress],
+  plugins: [elm({ debug: false }), tailwindcss(), routes, licenses, precompress],
   build: {
     outDir: "../priv/static",
     emptyOutDir: true,

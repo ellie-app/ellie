@@ -30,7 +30,7 @@ defmodule EllieWeb.Router do
   scope "/", EllieWeb do
     pipe_through :browser
 
-    get "/", AppController, :editor
+    get "/", AppController, :home
     get "/new", AppController, :editor
     get "/embed", AppController, :embed
     get "/embed/:id", AppController, :embed

@@ -14,6 +14,8 @@ defmodule EllieWeb.AppController do
   alias Ellie.Revisions.Id
   alias EllieWeb.OembedController
 
+  def home(conn, _params), do: redirect(conn, to: ~p"/new")
+
   def editor(conn, %{"id" => id}) do
     with true <- Id.valid?(id),
          title when is_binary(title) <- Revisions.get_title(id) do

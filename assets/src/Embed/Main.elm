@@ -371,12 +371,12 @@ viewTab current panel icon label =
         ]
 
 
-{-| A saved revision opens at its own address; the draft at `/`.
+{-| A saved revision opens at its own address; the draft at `/new`.
 -}
 viewEditLink : Maybe String -> Html msg
 viewEditLink revision =
     Html.a
-        [ Attributes.href ("/" ++ Maybe.withDefault "" revision)
+        [ Attributes.href ("/" ++ Maybe.withDefault "new" revision)
         , Attributes.target "_blank"
         , Attributes.rel "noopener"
         , Attributes.class "ml-auto flex shrink-0 items-center gap-x-1.5 rounded-md px-2 py-1 text-sm font-medium text-ctp-subtext0 hover:text-ctp-text focus-visible:outline-2 focus-visible:outline-ctp-mauve"
@@ -538,7 +538,7 @@ viewUnavailable problem =
                         "The project couldn’t be loaded. Reload the page to try again."
             ]
         , Html.a
-            [ Attributes.href "/"
+            [ Attributes.href "/new"
             , Attributes.target "_blank"
             , Attributes.rel "noopener"
             , Attributes.class "text-sm font-medium text-ctp-mauve hover:underline"
