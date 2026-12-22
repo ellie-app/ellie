@@ -7,7 +7,8 @@ import Url.Builder as Builder
 import Url.Parser as Parser exposing (Parser)
 
 
-{-| `Revision` is a saved project, at `/<id>`.
+{-| `Editor` is a project that was never saved, at `/`. `/new` is the same page:
+the old Ellie had it there. `Revision` is a saved project, at `/<id>`.
 -}
 type Route
     = Editor
@@ -18,6 +19,7 @@ parser : Parser (Route -> a) a
 parser =
     Parser.oneOf
         [ Parser.map Editor Parser.top
+        , Parser.map Editor (Parser.s "new")
         , Parser.map Revision Parser.string
         ]
 

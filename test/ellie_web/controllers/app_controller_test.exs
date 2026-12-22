@@ -3,11 +3,13 @@ defmodule EllieWeb.AppControllerTest do
 
   import Ellie.RevisionsFixtures
 
-  test "the editor is served at /", %{conn: conn} do
-    conn = get(conn, ~p"/")
-    assert html_response(conn, 200) =~ "editor page"
-    assert html_response(conn, 200) =~ "<title>Ellie</title>"
-    assert get_resp_header(conn, "cache-control") == ["no-cache"]
+  test "the editor is served at / and /new", %{conn: conn} do
+    for path <- [~p"/", ~p"/new"] do
+      conn = get(conn, path)
+      assert html_response(conn, 200) =~ "editor page"
+      assert html_response(conn, 200) =~ "<title>Ellie</title>"
+      assert get_resp_header(conn, "cache-control") == ["no-cache"]
+    end
   end
 
   test "a revision's editor is titled after it and points to its oEmbed", %{conn: conn} do
