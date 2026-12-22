@@ -56,14 +56,17 @@ const start = (_app) =>
 
         set editorValue(value) {
           if (value === null || value === this._value) return;
+          const before = this._value;
           this._value = value;
           if (!this._instance) return;
           // A new value from outside (formatting) keeps the view and the cursor
-          // where they were, as near as the new text allows.
+          // where they were, as near as the new text allows. A `module` line
+          // added on top moves the cursor down with the rest.
           const { left, top } = this._instance.getScrollInfo();
-          const cursor = this._instance.getCursor();
+          const { line, ch } = this._instance.getCursor();
+          const added = value.endsWith(before) ? value.slice(0, value.length - before.length).split("\n").length - 1 : 0;
           this._instance.setValue(value);
-          this._instance.setCursor(cursor);
+          this._instance.setCursor({ line: line + added, ch });
           this._instance.scrollTo(left, top);
         }
 
@@ -231,7 +234,7 @@ const start = (_app) =>
           this._instance = CodeMirror(this, {
             value: this._value,
             mode: this._mode,
-            screenReaderLabel: this._mode === "elm" ? "Main.elm" : "index.html",
+            screenReaderLabel: this._mode === "elm" ? "Elm" : "HTML",
             theme: "catppuccin",
             keyMap: this._vimMode ? "vim" : "default",
             lineWrapping: this._lineWrapping,

@@ -1,10 +1,11 @@
 port module Ellie.Zip exposing (download)
 
-{-| The project as a zip of files that build outside Ellie: elm.json,
-src/Main.elm and index.html (see Zip.js).
+{-| The project as a zip of files that build outside Ellie: elm.json, the
+program in src and index.html (see Zip.js).
 -}
 
 import Ellie.Draft exposing (Draft)
+import Ellie.Source as Source
 import Json.Encode as Encode
 
 
@@ -28,5 +29,6 @@ download { project, elmJson } =
               )
             , ( "elmJson", Encode.string elmJson )
             , ( "elm", Encode.string project.elm )
+            , ( "path", Encode.string (Source.path project.elm) )
             , ( "html", Encode.string project.html )
             ]

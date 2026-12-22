@@ -26,6 +26,7 @@ import Ellie.PackageCatalog as PackageCatalog exposing (Catalog)
 import Ellie.Report as Report exposing (Report)
 import Ellie.Revision as Revision exposing (Revision)
 import Ellie.Settings as Settings exposing (Settings)
+import Ellie.Source as Source
 import Ellie.Ui.Badge as Badge
 import Ellie.Ui.Button as Button
 import Ellie.Ui.CodeEditor as CodeEditor
@@ -554,7 +555,7 @@ update msg model =
         GotOutcome (Compiler.Project elmJson) ->
             let
                 resolved =
-                    { model | elmJson = Just elmJson }
+                    usePackagesOf elmJson { model | elmJson = Just elmJson }
 
                 ( posted, posting ) =
                     case ( resolved.saving, elmJsonFor resolved ) of
@@ -772,8 +773,12 @@ update msg model =
 
 compile : Model -> ( Model, Cmd Msg )
 compile model =
-    ( { model | status = Compiling, requestedHtml = model.htmlCode, pendingCompiles = model.pendingCompiles + 1 }
-    , Compiler.compile { elm = model.elmCode, packages = model.packages }
+    let
+        { elm, packages } =
+            toDraft model
+    in
+    ( { model | elmCode = elm, status = Compiling, requestedHtml = model.htmlCode, pendingCompiles = model.pendingCompiles + 1 }
+    , Compiler.compile { elm = elm, packages = packages }
     )
 
 
@@ -836,6 +841,29 @@ elmJsonFor model =
                 else
                     Nothing
             )
+
+
+{-| The compiler may use newer packages than a project was saved with. The
+project takes those over, which is no edit: a saved one stays saved.
+-}
+usePackagesOf : String -> Model -> Model
+usePackagesOf elmJson model =
+    let
+        used =
+            Maybe.withDefault [] (Revision.directPackages elmJson)
+
+        upgrade package =
+            List.filter (\{ name, version } -> name == package.name && Package.isNewer version package.version) used
+                |> List.head
+                |> Maybe.withDefault package
+
+        upgradeRevision { id, project } =
+            { id = id, project = { project | packages = List.map upgrade project.packages } }
+    in
+    { model
+        | packages = List.map upgrade model.packages
+        , revision = Maybe.map upgradeRevision model.revision
+    }
 
 
 {-| Results come in the order compiles were asked for. Once the last one is
@@ -937,7 +965,8 @@ mapPackagesDialog f modal =
 
 {-| Packages the compiler has that the code imports from but the project
 doesn't depend on directly, with those modules. Only the packages Ellie ships
-are known; for those, a missing package is one click away.
+are known; for those, a missing package is one click away. That wouldn't get an
+Elm 0.18 project (elm-lang/core) any further.
 -}
 missingPackages : Model -> List ( Package, List String )
 missingPackages model =
@@ -956,7 +985,7 @@ missingPackages model =
     in
     List.filterMap
         (\{ package, modules } ->
-            if List.any (\installed -> installed.name == package.name) model.packages then
+            if List.any (\{ name } -> name == package.name || name == "elm-lang/core") model.packages then
                 Nothing
 
             else
@@ -1002,9 +1031,11 @@ loadCatalog model =
             ( model, Cmd.none )
 
 
+{-| The project as it's compiled, saved and downloaded: with a `module` line.
+-}
 toDraft : Model -> Draft
 toDraft model =
-    { title = model.title, elm = model.elmCode, html = model.htmlCode, packages = model.packages }
+    { title = model.title, elm = Source.withModule model.elmCode, html = model.htmlCode, packages = model.packages }
 
 
 {-| Links and embeds are of one revision for good: saving again makes new ones.
@@ -1189,7 +1220,7 @@ commands model =
     in
     List.filterMap identity
         ([ command "Program" "Compile" Icon.play (Just compileShortcut) [ "run", "build", "make" ] PressedCompileShortcut
-         , command "Program" "Format Main.elm" Icon.sparkles (Just formatShortcut) [ "elm-format", "tidy", "pretty" ] ClickedFormat
+         , command "Program" ("Format " ++ fileName model) Icon.sparkles (Just formatShortcut) [ "elm-format", "tidy", "pretty" ] ClickedFormat
          , command "Project" "Save" Icon.cloudArrowUp (Just saveShortcut) [ "share", "link", "revision" ] ClickedSave
          , when (model.outputTab /= ShareTab)
             (command "Project" "Share" Icon.share Nothing [ "embed", "iframe", "link", "export", "tab" ] (ClickedOutputTab ShareTab))
@@ -1649,10 +1680,17 @@ editorHeader : Model -> Editor -> Header Msg
 editorHeader model editor =
     case editor of
         ElmEditor ->
-            { icon = Icon.elm, label = "Main.elm", aside = viewFormatting model.formatting }
+            { icon = Icon.elm, label = fileName model, aside = viewFormatting model.formatting }
 
         HtmlEditor ->
             { icon = Icon.codeBracket, label = "index.html", aside = [] }
+
+
+{-| `Main.elm`, or whatever the program's module is called.
+-}
+fileName : Model -> String
+fileName model =
+    String.dropLeft (String.length "src/") (Source.path model.elmCode)
 
 
 {-| The type of the name at the cursor, like a status line; the hover card
@@ -2173,7 +2211,7 @@ viewShare model =
     in
     Html.div [ Attributes.class "@container absolute inset-0 overflow-auto overscroll-contain bg-ctp-base" ]
         [ Html.div [ Attributes.class "mx-auto max-w-3xl space-y-6 p-4 @lg:p-6" ]
-            (section "Download" [ viewDownload model.downloading ]
+            (section "Download" [ viewDownload (Source.path model.elmCode) model.downloading ]
                 :: (case model.revision of
                         Nothing ->
                             [ section "Link and embed"
@@ -2200,12 +2238,12 @@ viewShare model =
         ]
 
 
-viewDownload : Downloading -> Html Msg
-viewDownload downloading =
+viewDownload : String -> Downloading -> Html Msg
+viewDownload path downloading =
     viewShareAction
         { description =
-            [ Html.text "elm.json, src/Main.elm and index.html. Build them with "
-            , Html.code [ Attributes.class "font-mono text-xs whitespace-nowrap text-ctp-text" ] [ Html.text "elm make src/Main.elm --output=elm.js" ]
+            [ Html.text ("elm.json, " ++ path ++ " and index.html. Build them with ")
+            , Html.code [ Attributes.class "font-mono text-xs whitespace-nowrap text-ctp-text" ] [ Html.text ("elm make " ++ path ++ " --output=elm.js") ]
             , Html.text ", then open index.html."
             ]
         , error =
@@ -2431,7 +2469,7 @@ viewMissingPackages missing =
                     [ Icon.view [ Icon.class "size-5 shrink-0 text-ctp-yellow" ] Icon.cube
                     , Html.div [ Attributes.class "min-w-0 text-sm text-ctp-text" ]
                         [ Html.p [ Attributes.class "font-medium" ]
-                            [ Html.text "Main.elm imports from packages this project doesn’t have" ]
+                            [ Html.text "The code imports from packages this project doesn’t have" ]
                         , Html.ul [ Attributes.class "mt-2 space-y-1 text-ctp-subtext1" ]
                             (List.map
                                 (\( package, modules ) ->

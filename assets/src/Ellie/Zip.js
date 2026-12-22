@@ -30,12 +30,12 @@ const standalone = (html) => {
 
 export default {
   start(app) {
-    app.ports.downloadZip.subscribe(({ name, elmJson, elm, html }) => {
+    app.ports.downloadZip.subscribe(({ name, elmJson, elm, path, html }) => {
       const zip = zipSync({
         // Indented like the ones elm writes.
         "elm.json": strToU8(`${JSON.stringify(JSON.parse(elmJson), null, 4)}\n`),
         "index.html": strToU8(standalone(html)),
-        src: { "Main.elm": strToU8(elm) },
+        [path]: strToU8(elm),
       });
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([zip], { type: "application/zip" }));

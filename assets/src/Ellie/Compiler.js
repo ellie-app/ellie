@@ -37,6 +37,8 @@ export default {
       worker.addEventListener("error", (event) => crash(event.message || "The compiler worker failed to start."));
       return worker;
     };
-    app.ports.compileProject.subscribe(({ elm, packages }) => (worker ?? start()).postMessage({ source: elm, packages }));
+    app.ports.compileProject.subscribe(({ elm, path, packages }) =>
+      (worker ?? start()).postMessage({ source: elm, path, packages }),
+    );
   },
 };

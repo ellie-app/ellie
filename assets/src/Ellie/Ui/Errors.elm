@@ -50,7 +50,7 @@ viewProblem config problem =
                     [ Attributes.type_ "button"
                     , Attributes.class badge
                     , Attributes.class "hover:bg-ctp-surface1 hover:text-ctp-text focus-visible:outline-2 focus-visible:outline-ctp-mauve"
-                    , Attributes.title "Show in Main.elm"
+                    , Attributes.title "Show in the code"
                     , Events.onClick (onJump start)
                     ]
                     [ Html.text label ]

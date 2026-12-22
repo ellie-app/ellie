@@ -52,29 +52,67 @@ fs.mkdirSync(path.join(project, "src"));
 after(() => fs.rmSync(project, { recursive: true }));
 
 describe("elm make", () => {
+  const main = "src/Main.elm";
+  const packages = (names) => names.map((name) => ({ name, version: shipped[name] }));
+  const basics = packages(["elm/browser", "elm/core", "elm/html"]);
+  const counter = read("programs/counter.elm");
+
   for (const [directory, tag] of [["programs", "Compiled"], ["errors", "Failed"]]) {
     for (const file of fs.readdirSync(path.join(import.meta.dirname, directory))) {
       test(`${directory}/${file}`, async () => {
         const source = read(`${directory}/${file}`);
-        const names = ["elm/browser", "elm/core", "elm/html", ...(uses[file] ?? [])];
-        const replies = await compile({ source, packages: names.map((name) => ({ name, version: shipped[name] })) });
+        const replies = await compile({ source, path: main, packages: [...basics, ...packages(uses[file] ?? [])] });
         const result = replies.at(-1);
         assert.equal(result.tag, tag, JSON.stringify(result.report ?? result.message));
-        const { elmJson } = replies.find((reply) => reply.tag === "Project");
-        assertSame(result.js ?? JSON.stringify(result.report, null, 2), nativeMake(elmJson, source));
+        assertSame(result.js ?? JSON.stringify(result.report, null, 2), nativeMake(elmJsonIn(replies), source, main));
       });
     }
   }
+
+  test("a module that isn't Main", async () => {
+    const source = counter.replace("module Main", "module Page.Home");
+    const replies = await compile({ source, path: "src/Page/Home.elm", packages: basics });
+    assertSame(replies.at(-1).js, nativeMake(elmJsonIn(replies), source, "src/Page/Home.elm"));
+  });
+
+  test("packages older than the ones Ellie has", async () => {
+    const replies = await compile({
+      source: counter,
+      path: main,
+      packages: basics.map(({ name }) => ({ name, version: "1.0.0" })),
+    });
+    assert.equal(replies.at(-1).tag, "Compiled");
+    assert.deepEqual(
+      JSON.parse(elmJsonIn(replies)).dependencies.direct,
+      Object.fromEntries(basics.map(({ name, version }) => [name, version])),
+    );
+  });
+
+  test("a package newer than the one Ellie has", async () => {
+    const [{ tag, report }] = await compile({
+      source: counter,
+      path: main,
+      packages: [...basics, { name: "elm/json", version: "9.0.0" }],
+    });
+    assert.equal(tag, "Failed");
+    assert.match(JSON.stringify(report.message), /elm\/json 9\.0\.0/);
+  });
 });
 
+function elmJsonIn(replies) {
+  return replies.find((reply) => reply.tag === "Project").elmJson;
+}
+
 // The JavaScript, or the error report.
-function nativeMake(elmJson, source) {
+function nativeMake(elmJson, source, main) {
+  fs.rmSync(path.join(project, "src"), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(project, main)), { recursive: true });
   fs.writeFileSync(path.join(project, "elm.json"), elmJson);
-  fs.writeFileSync(path.join(project, "src/Main.elm"), source);
+  fs.writeFileSync(path.join(project, main), source);
   // Without files elm only resolves the packages. Doing that and compiling in
   // one go, it writes elm-stuff/0.19.3/d.dat twice and can trip over its lock.
   run("elm", ["make"]);
-  const { status, stderr } = run("elm", ["make", "src/Main.elm", "--debug", "--output=out.js", "--report=json"]);
+  const { status, stderr } = run("elm", ["make", main, "--debug", "--output=out.js", "--report=json"]);
   if (status === 0) return fs.readFileSync(path.join(project, "out.js"), "utf8");
   // In the browser the project is at the root. elm leaves tabs unescaped.
   return JSON.stringify(JSON.parse(stderr.replaceAll(project, "").replaceAll("\t", "\\t")), null, 2);
