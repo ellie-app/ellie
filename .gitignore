@@ -36,7 +36,6 @@ elm-stuff/
 # Built by `mix assets.build`; Vite owns this directory.
 /priv/static/
 
-# Built by `mix wasm.build`, from what it downloads to upstream/.
-/assets/compiler/
+# What `mix wasm.build` downloads and compiles.
 /wasm/*/upstream/
 /wasm/*/dist-newstyle/
