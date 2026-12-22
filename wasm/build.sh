@@ -5,6 +5,8 @@
 #   elm-format   elm-format.wasm  elm-format 0.8.8
 #   packages     home.bin         the packages in packages/elm.json, compiled
 #
+# Each comes with a .LICENSE file for everything in it.
+#
 #   mix wasm.build [elm | elm-format | packages]...    everything by default
 #
 # elm and elm-format are Haskell. Building them takes autoconf and a GHC that
@@ -31,7 +33,7 @@ compile() (
   command -v wasm32-wasi-cabal > /dev/null || . ~/.ghc-wasm/env
   wasm32-wasi-cabal build "exe:$1"
   wasm-opt -O2 --strip-debug "$(wasm32-wasi-cabal list-bin "exe:$1")" -o "$out/$1.wasm"
-  cp upstream/LICENSE "$out/$1.LICENSE"
+  node ../haskell-notices.mjs "$1" "$out/$1.LICENSE"
 )
 
 mkdir -p "$out"

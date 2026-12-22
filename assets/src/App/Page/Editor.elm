@@ -2689,6 +2689,16 @@ viewSettings settings =
                             }
                         )
                     ]
+                , Html.p [ Attributes.class "text-sm text-ctp-subtext0" ]
+                    [ Html.text "Ellie is built on open source software. "
+                    , Html.a
+                        [ Attributes.href "/licenses"
+                        , Attributes.target "_blank"
+                        , Attributes.rel "noopener"
+                        , Attributes.class "font-medium text-ctp-mauve hover:underline"
+                        ]
+                        [ Html.text "See the licenses" ]
+                    ]
                 ]
             ]
         }

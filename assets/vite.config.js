@@ -5,6 +5,7 @@ import zlib from "node:zlib";
 import { defineConfig } from "vite";
 import elm from "vite-plugin-elm";
 import tailwindcss from "@tailwindcss/vite";
+import licenses from "./vite.licenses.js";
 
 // Dev: `iex -S mix phx.server` starts this server on :8080 (config/dev.exs),
 // which serves the Elm apps and passes everything else Phoenix answers through
@@ -60,11 +61,11 @@ export default defineConfig({
   worker: { format: "es" },
   // The app's own Elm debugger would sit on top of the editor; user programs
   // get theirs from the in-browser compiler instead.
-  plugins: [elm({ debug: false }), tailwindcss(), embedRoute, precompress],
+  plugins: [elm({ debug: false }), tailwindcss(), embedRoute, licenses, precompress],
   build: {
     outDir: "../priv/static",
     emptyOutDir: true,
-    rollupOptions: { input: { main: "index.html", embed: "embed.html" } },
+    rollupOptions: { input: { main: "index.html", embed: "embed.html", licenses: "licenses.html" } },
   },
   server: {
     strictPort: true,

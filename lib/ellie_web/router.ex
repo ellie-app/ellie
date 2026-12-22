@@ -34,6 +34,7 @@ defmodule EllieWeb.Router do
     get "/new", AppController, :editor
     get "/embed", AppController, :embed
     get "/embed/:id", AppController, :embed
+    get "/licenses", AppController, :licenses
     get "/:id", AppController, :editor
   end
 end
