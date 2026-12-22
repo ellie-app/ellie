@@ -6,11 +6,12 @@
 // Paths are relative to ELM_HOME. The artifacts.dat native elm writes is byte
 // for byte what elm.wasm writes, so the browser never compiles a package.
 //
-//   node bundle.mjs <output>
+//   node bundle.mjs <output>.bin     also writes <output>.LICENSE
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { format } from "../notices.mjs";
 
 // A new ELM_HOME each time, so nothing but these packages gets in.
 const project = fs.mkdtempSync(path.join(os.tmpdir(), "ellie-packages-"));
@@ -35,6 +36,13 @@ const files = fs
   .filter((file) => packed.test(file))
   .sort()
   .map((file) => ({ path: file, bytes: fs.readFileSync(path.join(home, file)) }));
+const notices = files
+  .filter((file) => file.path.endsWith("/elm.json"))
+  .map((file) => {
+    const { name, version } = JSON.parse(file.bytes);
+    return { name: `${name} ${version}`, text: fs.readFileSync(path.join(home, path.dirname(file.path), "LICENSE"), "utf8") };
+  });
+fs.writeFileSync(process.argv[2].replace(/\.bin$/, ".LICENSE"), format(notices));
 fs.rmSync(project, { recursive: true });
 
 const manifest = Buffer.from(JSON.stringify(files.map(({ path, bytes }) => ({ path, size: bytes.length }))));

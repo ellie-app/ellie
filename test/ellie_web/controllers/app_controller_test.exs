@@ -40,6 +40,10 @@ defmodule EllieWeb.AppControllerTest do
     end
   end
 
+  test "the licenses are served at /licenses", %{conn: conn} do
+    assert html_response(get(conn, ~p"/licenses"), 200) =~ "licenses page"
+  end
+
   test "any site can show an embed in an iframe", %{conn: conn} do
     conn = get(conn, "/embed/BLKmFsQHtXqa1")
 
