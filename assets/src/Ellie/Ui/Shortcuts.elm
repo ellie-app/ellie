@@ -3,9 +3,11 @@ module Ellie.Ui.Shortcuts exposing
     , Modifier(..)
     , Platform(..)
     , Shortcut
-    , keys
     , listen
     , platformDecoder
+    , toString
+    , viewKey
+    , viewKeys
     )
 
 {-| Keyboard shortcuts for the whole page. `listen` renders `<ellie-shortcuts>`
@@ -88,6 +90,24 @@ keys platform { modifiers, key } =
                 [ ( Command, "Ctrl" ), ( Shift, "Shift" ), ( Alt, "Alt" ) ]
         )
         ++ [ keyLabel platform key ]
+
+
+{-| For a tooltip: `⌥ ⇧ F`.
+-}
+toString : Platform -> Shortcut -> String
+toString platform shortcut =
+    String.join " " (keys platform shortcut)
+
+
+viewKeys : Platform -> Shortcut -> List (Html msg)
+viewKeys platform shortcut =
+    List.map viewKey (keys platform shortcut)
+
+
+viewKey : String -> Html msg
+viewKey key =
+    Html.kbd [ Attributes.class "min-w-5 rounded border border-ctp-surface1 px-1 text-center font-sans text-xs text-ctp-subtext0" ]
+        [ Html.text key ]
 
 
 keyLabel : Platform -> Key -> String
