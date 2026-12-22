@@ -231,6 +231,7 @@ const start = (_app) =>
           this._instance = CodeMirror(this, {
             value: this._value,
             mode: this._mode,
+            screenReaderLabel: this._mode === "elm" ? "Main.elm" : "index.html",
             theme: "catppuccin",
             keyMap: this._vimMode ? "vim" : "default",
             lineWrapping: this._lineWrapping,
