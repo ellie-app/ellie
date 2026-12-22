@@ -35,7 +35,9 @@ if config_env() == :prod do
     pool_size: String.to_integer(System.get_env("POOL_SIZE") || "5"),
     # 8 MB for each connection. The default, 64 MB, can fill a 512 MB server
     # once every connection has read enough of the database.
-    cache_size: -8000
+    cache_size: -8000,
+    # Litestream locks the database for a moment now and then.
+    busy_timeout: 5_000
 
   # The secret key base is used to sign/encrypt cookies and other secrets.
   # A default value is used in config/dev.exs and config/test.exs but you

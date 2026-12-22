@@ -1,6 +1,6 @@
 # Ellie
 
-The Elm playground. Code compiles and formats in the browser; a small Phoenix + SQLite backend saves and loads revisions.
+The Elm playground. Code compiles and formats in the browser; a small Phoenix + SQLite backend saves and loads revisions, and keeps the Elm packages they use.
 
 - `lib/`: the backend.
 - `assets/`: the frontend, two Elm apps built with Vite: the editor (`src/App`) and the embed (`src/Embed`).
@@ -30,6 +30,12 @@ Open http://localhost:8080. Vite serves the frontend there and passes API reques
 `mix assets.build` puts the frontend in `priv/static`, with brotli and gzip copies that Phoenix serves; then build a Mix release. It needs `DATABASE_PATH`, `SECRET_KEY_BASE` and `PHX_HOST`, and serves requests when `PHX_SERVER=true`.
 
 `mix deploy` does both and puts the result on [Fly](https://fly.io), at https://next.ellie-app.com. The frontend is built on your machine, the release from the `Dockerfile` on Fly's. The app runs on one machine, with the database on its volume; `fly.toml` has the settings. You need `flyctl`, signed in with `fly auth login`.
+
+[Litestream](https://litestream.io) copies the database to a bucket as it changes (`litestream.yml`). Make the bucket with `fly storage create` before the first deploy: Ellie doesn't start without one. A machine with an empty volume gets the last copy back when it starts. To get a copy from any time in the last week next to the live database:
+
+```sh
+fly ssh console -C "litestream restore -timestamp 2027-01-31T12:00:00Z -o /tmp/ellie.db /data/ellie.db"
+```
 
 ## The in-browser compiler
 
