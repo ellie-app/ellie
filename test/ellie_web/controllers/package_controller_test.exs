@@ -54,7 +54,7 @@ defmodule EllieWeb.PackageControllerTest do
 
       conn = get(conn, "/api/packages/#{name}/1.0.0")
 
-      assert response(conn, 200) == Ellie.Packages.Archive.pack(zip)
+      assert response(conn, 200) == Ellie.Packages.Archive.pack([{"elm.json", "{}"}])
       assert get_resp_header(conn, "content-type") == ["application/octet-stream"]
       assert get_resp_header(conn, "content-encoding") == ["gzip"]
       assert get_resp_header(conn, "cache-control") == ["public, max-age=31536000, immutable"]

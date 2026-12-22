@@ -9,19 +9,20 @@ defmodule Ellie.PackagesTest do
 
   setup do
     Req.Test.set_req_test_to_shared()
-    zip = package_zip("author-package-f8a2b3c", [{"elm.json", "{}"}, {"src/A.elm", "module A"}])
-    %{name: package_name(), zip: zip}
+    files = [{"elm.json", "{}"}, {"src/A.elm", "module A"}]
+    zip = package_zip("author-package-f8a2b3c", files)
+    %{name: package_name(), zip: zip, packed: Archive.pack(files)}
   end
 
-  test "downloads a version once, also when many ask together", %{name: name, zip: zip} do
+  test "downloads a version once, also when many ask together", context do
+    %{name: name, zip: zip, packed: packed} = context
     stub_package(name, sha1(zip), &Plug.Conn.send_resp(&1, 200, zip))
-    files = Archive.pack(zip)
 
     1..20
     |> Task.async_stream(fn _ -> Packages.get(name, "1.0.0") end, max_concurrency: 20)
-    |> Enum.each(&assert &1 == {:ok, {:ok, files}})
+    |> Enum.each(&assert &1 == {:ok, {:ok, packed}})
 
-    assert Packages.get(name, "1.0.0") == {:ok, files}
+    assert Packages.get(name, "1.0.0") == {:ok, packed}
 
     assert_received {:asked, "/packages/" <> _}
     assert_received {:asked, "/author/" <> _}
@@ -42,7 +43,15 @@ defmodule Ellie.PackagesTest do
         Plug.Conn.send_resp(conn, 200, renamed)
     end)
 
-    assert Packages.get(name, "1.0.0") == {:ok, Archive.pack(renamed)}
+    assert Packages.get(name, "1.0.0") == {:ok, Archive.pack([{"elm.json", "{}"}])}
+  end
+
+  test "gets elm.json from the package site when the zip has none", %{name: name} do
+    zip = package_zip("author-package-f8a2b3c", [{"src/A.elm", "module A"}])
+    stub_package(name, sha1(zip), &Plug.Conn.send_resp(&1, 200, zip))
+
+    files = [{"elm.json", "the site's elm.json"}, {"src/A.elm", "module A"}]
+    assert Packages.get(name, "1.0.0") == {:ok, Archive.pack(files)}
   end
 
   test "remembers that a version is gone", %{name: name, zip: zip} do
@@ -79,7 +88,7 @@ defmodule Ellie.PackagesTest do
     assert Packages.get("old/package", "1.0.0") == {:error, :not_found}
   end
 
-  test "tries again after a failure", %{name: name, zip: zip} do
+  test "tries again after a failure", %{name: name, zip: zip, packed: packed} do
     for failure <- [
           &Plug.Conn.send_resp(&1, 503, ""),
           &Req.Test.transport_error(&1, :timeout)
@@ -92,6 +101,6 @@ defmodule Ellie.PackagesTest do
     assert Packages.get(name, "1.0.0") == {:error, :unavailable}
 
     stub_package(name, sha1(zip), &Plug.Conn.send_resp(&1, 200, zip))
-    assert Packages.get(name, "1.0.0") == {:ok, Archive.pack(zip)}
+    assert Packages.get(name, "1.0.0") == {:ok, packed}
   end
 end

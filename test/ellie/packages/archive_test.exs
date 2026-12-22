@@ -22,7 +22,10 @@ defmodule Ellie.Packages.ArchiveTest do
     ]
 
     <<length::little-32, manifest::binary-size(length), bytes::binary>> =
-      package_zip("elm-json-f8a2b3c", @files ++ others) |> Archive.pack() |> :zlib.gunzip()
+      package_zip("elm-json-f8a2b3c", @files ++ others)
+      |> Archive.files()
+      |> Archive.pack()
+      |> :zlib.gunzip()
 
     assert Jason.decode!(manifest) ==
              for({path, bytes} <- @files, do: %{"path" => path, "size" => byte_size(bytes)})

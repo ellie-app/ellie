@@ -9,7 +9,7 @@ defmodule Ellie.Packages do
   alias Ellie.Repo
 
   @doc """
-  The files of a package version, packed by `Ellie.Packages.Archive.pack/1`.
+  A package version's files, as `Ellie.Packages.Archive.pack/1` describes.
 
   Errors: `:not_found` when Elm 0.19 has no such version, `:gone` when it was
   published but GitHub no longer has it as it was, and `:unavailable` when
