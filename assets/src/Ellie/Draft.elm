@@ -13,6 +13,7 @@ that was never saved).
 -}
 
 import Ellie.Package as Package exposing (Package)
+import Ellie.Source as Source
 import Json.Decode as Decode exposing (Decoder)
 import Json.Decode.Pipeline as Decode
 import Json.Encode as Encode
@@ -44,14 +45,14 @@ save revision draft =
             ]
 
 
-{-| Drafts saved before projects had names have no title, and those saved
-before they had packages get the defaults.
+{-| Drafts saved before projects had names have no title, those saved before
+they had packages get the defaults, and some have no `module` line.
 -}
 decoder : Decoder Draft
 decoder =
     Decode.succeed Draft
         |> Decode.optional "title" Decode.string ""
-        |> Decode.required "elm" Decode.string
+        |> Decode.required "elm" (Decode.map Source.withModule Decode.string)
         |> Decode.required "html" Decode.string
         |> Decode.optional "packages" (Decode.list Package.decoder) defaultPackages
 
