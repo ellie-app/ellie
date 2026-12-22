@@ -20,6 +20,8 @@ defmodule EllieWeb.Router do
     post "/revisions", RevisionController, :create
     get "/revisions/:id", RevisionController, :show
     get "/packages", PackageController, :search
+    get "/packages/versions", PackageController, :versions
+    get "/packages/:author/:project/:version", PackageController, :show
   end
 
   # Called by other sites, which may not ask for JSON by type.
