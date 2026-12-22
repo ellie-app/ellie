@@ -1,5 +1,5 @@
 // <ellie-ui-modal>, borrowed from super's Super/Ui/Modal.js.
-//   properties in:  initialFocus (selector)
+//   properties in:  initialFocus (selector), else the first focusable element
 //   events out:     close-modal, on Escape or a click on [data-overlay]
 // Focus stays inside the dialog while it is mounted.
 import { createFocusTrap } from "focus-trap";
@@ -20,7 +20,9 @@ export default {
           this.querySelector("[data-overlay]").addEventListener("click", this._closeModal);
           window.addEventListener("keydown", this._onKeyDown);
           this._focusTrap = createFocusTrap(this, {
-            initialFocus: this.initialFocus,
+            // Another dialog can take this one's place. The trap sees the focused
+            // element go and asks again; Elm clears the property with "".
+            initialFocus: () => this.initialFocus || undefined,
             escapeDeactivates: false,
             clickOutsideDeactivates: false,
             fallbackFocus: this,
