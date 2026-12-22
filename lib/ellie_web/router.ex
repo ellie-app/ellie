@@ -8,6 +8,7 @@ defmodule EllieWeb.Router do
     # from showing embeds. Without accounts or sessions there is nothing for a
     # framing site to abuse.
     plug :put_secure_browser_headers, %{"content-security-policy" => "base-uri 'self'"}
+    plug :redirect_subdomains
   end
 
   pipeline :api do
@@ -37,6 +38,30 @@ defmodule EllieWeb.Router do
     get "/embed", AppController, :embed
     get "/embed/:id", AppController, :embed
     get "/licenses", AppController, :licenses
+    get "/terms", AppController, :terms
     get "/:id", AppController, :editor
+
+    # Addresses from old Ellie, in links all over the web.
+    get "/a/example/v1", AppController, :editor
+    get "/a/terms/:version", AppController, :terms
+    get "/embed/:project/:number", AppController, :old_embed
+    get "/:project/:number", AppController, :old_editor
+  end
+
+  # www. and any other name below the site's lead to the site. Only its pages:
+  # a page that is still open there can go on saving.
+  defp redirect_subdomains(conn, _opts) do
+    if String.ends_with?(conn.host, "." <> EllieWeb.Endpoint.host()) do
+      query = if conn.query_string == "", do: "", else: "?" <> conn.query_string
+
+      conn
+      |> put_status(:moved_permanently)
+      |> Phoenix.Controller.redirect(
+        external: EllieWeb.Endpoint.url() <> conn.request_path <> query
+      )
+      |> halt()
+    else
+      conn
+    end
   end
 end

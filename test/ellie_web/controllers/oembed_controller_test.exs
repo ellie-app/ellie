@@ -33,6 +33,15 @@ defmodule EllieWeb.OembedControllerTest do
     assert body["html"] =~ ~s(width="600" height="300")
   end
 
+  test "accepts links from Ellie's first years", %{conn: conn, revision: revision} do
+    redirect_fixture("8tsqnpLx7a1/1", revision)
+
+    for path <- ["8tsqnpLx7a1/1", "embed/8tsqnpLx7a1/1"] do
+      body = json_response(get(conn, ~p"/oembed?#{[url: "#{@site}/#{path}"]}"), 200)
+      assert body["html"] =~ ~s(src="#{@site}/embed/#{revision.id}")
+    end
+  end
+
   test "calls an untitled revision Untitled", %{conn: conn} do
     revision = revision_fixture(%{"title" => "  "})
     body = json_response(get(conn, ~p"/oembed?#{[url: "#{@site}/#{revision.id}"]}"), 200)
@@ -46,6 +55,7 @@ defmodule EllieWeb.OembedControllerTest do
           "#{@site}/#{Ellie.Revisions.Id.generate()}",
           "#{@site}/not-an-id!",
           "#{@site}/a/#{revision.id}",
+          "#{@site}/embed",
           "#{@site}/"
         ] do
       assert response(get(conn, ~p"/oembed?#{[url: url]}"), 404) == ""

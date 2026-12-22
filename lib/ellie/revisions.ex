@@ -19,6 +19,19 @@ defmodule Ellie.Revisions do
   @spec get_revision(String.t()) :: Revision.t() | nil
   def get_revision(id), do: Repo.get(Revision, id)
 
+  @doc """
+  The ID of the revision at an address from Ellie's first years,
+  `/<project>/<number>`, or nil. They came from old Ellie's database, and there
+  are no new ones. A project's ID was written in two ways, so most revisions have
+  two addresses.
+  """
+  @spec get_redirect(String.t(), String.t()) :: String.t() | nil
+  def get_redirect(project, number) do
+    Repo.one(
+      from r in "redirects", where: r.path == ^"#{project}/#{number}", select: r.revision_id
+    )
+  end
+
   @doc "Just the title, without loading the code; nil when there is no such revision."
   @spec get_title(String.t()) :: String.t() | nil
   def get_title(id), do: Repo.one(from r in Revision, where: r.id == ^id, select: r.title)

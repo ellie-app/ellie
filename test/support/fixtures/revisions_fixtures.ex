@@ -32,4 +32,9 @@ defmodule Ellie.RevisionsFixtures do
     {:ok, revision} = Ellie.Revisions.create_revision(revision_attrs(attrs))
     revision
   end
+
+  @doc "Makes `path` an address `revision` had in Ellie's first years."
+  def redirect_fixture(path, revision) do
+    Ellie.Repo.insert_all("redirects", [%{path: path, revision_id: revision.id}])
+  end
 end
