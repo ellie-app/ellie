@@ -14,7 +14,7 @@ import Ellie.Package as Package exposing (Package)
 import Ellie.Report as Report exposing (Report)
 import Ellie.Source as Source
 import Json.Decode as Decode exposing (Decoder)
-import Json.Decode.Pipeline as Pipeline
+import Json.Decode.Pipeline as Decode
 import Json.Encode as Encode
 
 
@@ -81,8 +81,8 @@ decoder =
                             (Decode.field "packages"
                                 (Decode.list
                                     (Decode.succeed Available
-                                        |> Pipeline.custom Package.decoder
-                                        |> Pipeline.required "modules" (Decode.list Decode.string)
+                                        |> Decode.custom Package.decoder
+                                        |> Decode.required "modules" (Decode.list Decode.string)
                                     )
                                 )
                             )

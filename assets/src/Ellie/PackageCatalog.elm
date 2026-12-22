@@ -15,7 +15,7 @@ import Dict exposing (Dict)
 import Ellie.Package as Package exposing (Package)
 import Http
 import Json.Decode as Decode exposing (Decoder)
-import Json.Decode.Pipeline as Pipeline
+import Json.Decode.Pipeline as Decode
 
 
 type Catalog
@@ -111,8 +111,8 @@ decoder : Decoder Catalog
 decoder =
     Decode.list
         (Decode.succeed Entry
-            |> Pipeline.custom Package.decoder
-            |> Pipeline.required "summary" Decode.string
+            |> Decode.custom Package.decoder
+            |> Decode.required "summary" Decode.string
         )
         |> Decode.map
             (\entries ->

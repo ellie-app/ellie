@@ -13,7 +13,7 @@ module Ellie.Report exposing
 -}
 
 import Json.Decode as Decode exposing (Decoder)
-import Json.Decode.Pipeline as Pipeline
+import Json.Decode.Pipeline as Decode
 
 
 type Report
@@ -103,31 +103,31 @@ decoder =
 badModuleDecoder : Decoder BadModule
 badModuleDecoder =
     Decode.succeed BadModule
-        |> Pipeline.required "path" Decode.string
-        |> Pipeline.required "name" Decode.string
-        |> Pipeline.required "problems" (Decode.list problemDecoder)
+        |> Decode.required "path" Decode.string
+        |> Decode.required "name" Decode.string
+        |> Decode.required "problems" (Decode.list problemDecoder)
 
 
 problemDecoder : Decoder Problem
 problemDecoder =
     Decode.succeed Problem
-        |> Pipeline.required "title" Decode.string
-        |> Pipeline.required "region" regionDecoder
-        |> Pipeline.required "message" (Decode.list chunkDecoder)
+        |> Decode.required "title" Decode.string
+        |> Decode.required "region" regionDecoder
+        |> Decode.required "message" (Decode.list chunkDecoder)
 
 
 regionDecoder : Decoder Region
 regionDecoder =
     Decode.succeed Region
-        |> Pipeline.required "start" positionDecoder
-        |> Pipeline.required "end" positionDecoder
+        |> Decode.required "start" positionDecoder
+        |> Decode.required "end" positionDecoder
 
 
 positionDecoder : Decoder { line : Int, column : Int }
 positionDecoder =
     Decode.succeed (\line column -> { line = line, column = column })
-        |> Pipeline.required "line" Decode.int
-        |> Pipeline.required "column" Decode.int
+        |> Decode.required "line" Decode.int
+        |> Decode.required "column" Decode.int
 
 
 chunkDecoder : Decoder Chunk
@@ -136,9 +136,9 @@ chunkDecoder =
         [ Decode.map Plain Decode.string
         , Decode.map2 Styled
             (Decode.succeed Style
-                |> Pipeline.required "bold" Decode.bool
-                |> Pipeline.required "underline" Decode.bool
-                |> Pipeline.required "color" (Decode.nullable Decode.string)
+                |> Decode.required "bold" Decode.bool
+                |> Decode.required "underline" Decode.bool
+                |> Decode.required "color" (Decode.nullable Decode.string)
             )
             (Decode.field "string" Decode.string)
         ]

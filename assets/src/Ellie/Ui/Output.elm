@@ -10,7 +10,7 @@ import Html exposing (Html)
 import Html.Attributes as Attributes
 import Html.Events as Events
 import Json.Decode as Decode
-import Json.Decode.Pipeline as Pipeline
+import Json.Decode.Pipeline as Decode
 import Json.Encode as Encode
 
 
@@ -43,8 +43,8 @@ view config =
         , Events.on "log"
             (Decode.field "detail"
                 (Decode.succeed Log
-                    |> Pipeline.required "label" Decode.string
-                    |> Pipeline.required "body" Decode.string
+                    |> Decode.required "label" Decode.string
+                    |> Decode.required "body" Decode.string
                 )
                 |> Decode.map config.onLog
             )

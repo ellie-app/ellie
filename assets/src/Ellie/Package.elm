@@ -15,7 +15,7 @@ it: `{ name = "elm/html", version = 1.0.1 }`.
 -}
 
 import Json.Decode as Decode exposing (Decoder)
-import Json.Decode.Pipeline as Pipeline
+import Json.Decode.Pipeline as Decode
 import Json.Encode as Encode
 
 
@@ -75,8 +75,8 @@ versionDecoder =
 decoder : Decoder Package
 decoder =
     Decode.succeed Package
-        |> Pipeline.required "name" Decode.string
-        |> Pipeline.required "version" versionDecoder
+        |> Decode.required "name" Decode.string
+        |> Decode.required "version" versionDecoder
 
 
 encode : Package -> Encode.Value

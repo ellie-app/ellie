@@ -26,7 +26,7 @@ import Html.Events as Events
 import Html.Keyed
 import Http
 import Json.Decode as Decode
-import Json.Decode.Pipeline as Pipeline
+import Json.Decode.Pipeline as Decode
 
 
 main : Program Decode.Value Model Msg
@@ -148,9 +148,9 @@ start panel revision project =
 flagsDecoder : Decode.Decoder Flags
 flagsDecoder =
     Decode.succeed Flags
-        |> Pipeline.required "draft" (Decode.nullable Draft.decoder)
-        |> Pipeline.required "path" Decode.string
-        |> Pipeline.required "panel"
+        |> Decode.required "draft" (Decode.nullable Draft.decoder)
+        |> Decode.required "path" Decode.string
+        |> Decode.required "panel"
             (Decode.nullable Decode.string
                 |> Decode.map
                     (\panel ->
