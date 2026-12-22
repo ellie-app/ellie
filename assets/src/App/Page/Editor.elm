@@ -1231,7 +1231,7 @@ shortcuts model =
 
 paletteResults : Model -> String -> List (CommandPalette.Command Msg)
 paletteResults model query =
-    List.filter (CommandPalette.matches query) (commands model)
+    CommandPalette.search query (commands model)
 
 
 openPalette : Model -> ( Model, Cmd Msg )
