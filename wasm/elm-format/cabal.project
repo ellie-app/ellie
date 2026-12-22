@@ -1,0 +1,9 @@
+-- elm-format (upstream/, which ../build.sh fetches) for wasm32-wasi.
+packages: upstream/avh4-lib
+          upstream/elm-format-markdown
+          upstream/elm-format-lib
+          upstream
+
+-- elm-format pins containers <0.7; GHC 9.10 ships containers 0.7. Using the
+-- boot package avoids reinstalling containers, binary, text and parsec.
+allow-newer: avh4-lib:containers, elm-format-markdown:containers, elm-format-lib:containers
