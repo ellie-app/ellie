@@ -16,7 +16,6 @@ import App.Route as Route exposing (Route)
 import Browser.Dom as Dom
 import Browser.Events as Events
 import Browser.Navigation as Nav
-import Dict
 import Ellie.Clipboard as Clipboard
 import Ellie.Compiler as Compiler
 import Ellie.Draft as Draft exposing (Draft)
@@ -32,15 +31,21 @@ import Ellie.Ui.Button as Button
 import Ellie.Ui.CodeEditor as CodeEditor
 import Ellie.Ui.CommandPalette as CommandPalette
 import Ellie.Ui.CopyText as CopyText
+import Ellie.Ui.Embed as Embed
+import Ellie.Ui.EmptyState as EmptyState
 import Ellie.Ui.Errors as Errors
+import Ellie.Ui.GroupHeading as GroupHeading
 import Ellie.Ui.Icon as Icon exposing (Icon)
-import Ellie.Ui.Modal as Modal
+import Ellie.Ui.InlineField as InlineField
+import Ellie.Ui.Logs as Logs
+import Ellie.Ui.MissingPackages as MissingPackages
 import Ellie.Ui.Output as Output
-import Ellie.Ui.Segmented as Segmented
-import Ellie.Ui.Select as Select
+import Ellie.Ui.PackagesModal as PackagesModal
+import Ellie.Ui.Panel as Panel
+import Ellie.Ui.SettingsModal as SettingsModal
 import Ellie.Ui.Shortcuts as Shortcuts exposing (Platform, Shortcut)
 import Ellie.Ui.SplitPane as SplitPane
-import Ellie.Ui.Toggle as Toggle
+import Ellie.Ui.Tabs as Tabs
 import Ellie.Zip as Zip
 import Html exposing (Html)
 import Html.Attributes as Attributes
@@ -48,7 +53,6 @@ import Html.Events
 import Html.Keyed
 import Http
 import Json.Decode as Decode
-import Json.Encode as Encode
 import Process
 import Task
 
@@ -75,7 +79,7 @@ type alias Model =
     , packages : List Package
     , available : List Compiler.Available
     , symbol : Maybe CodeEditor.Symbol
-    , catalog : CatalogState
+    , catalog : PackageCatalog.Status
     , htmlCode : String
     , status : Status
     , requestedHtml : String
@@ -136,7 +140,7 @@ type Copyable
 type Modal
     = Closed
     | SettingsModal
-    | CommandPalette Palette
+    | CommandPalette CommandPalette.State
     | PackagesModal PackagesDialog
 
 
@@ -146,24 +150,6 @@ put back.
 type alias PackagesDialog =
     { query : String
     , removed : List Package
-    }
-
-
-{-| package.elm-lang.org's package list, fetched the first time the packages
-dialog opens.
--}
-type CatalogState
-    = CatalogNotLoaded
-    | CatalogLoading
-    | CatalogLoaded Catalog
-    | CatalogFailed
-
-
-{-| `selected` indexes the commands that match `query`.
--}
-type alias Palette =
-    { query : String
-    , selected : Int
     }
 
 
@@ -278,7 +264,7 @@ init navKey flags revision =
       , packages = draft.packages
       , available = []
       , symbol = Nothing
-      , catalog = CatalogNotLoaded
+      , catalog = PackageCatalog.NotLoaded
       , htmlCode = draft.html
       , status = Compiling
       , requestedHtml = draft.html
@@ -414,9 +400,7 @@ type Msg
     | ClosedModal
     | PressedPaletteShortcut
     | ClickedCommands
-    | ChangedCommandQuery String
-    | SelectedCommand Int
-    | MovedCommandSelection Int
+    | ChangedPalette CommandPalette.Msg
     | RanCommand Msg
     | NoOp
     | ClickedFormat
@@ -430,10 +414,7 @@ type Msg
     | ClickedAddPackage Package
     | ClickedRemovePackage Package
     | ClickedAddMissingPackages (List Package)
-    | ChangedAppearance Settings.Appearance
-    | ChangedFontSize Int
-    | ToggledVimMode Bool
-    | ToggledLineWrapping Bool
+    | ChangedSettings Settings
     | ResizedWindow Int
     | ClickedSection Section
     | ClickedEditorHeader Editor
@@ -627,36 +608,19 @@ update msg model =
                     ( { model | modal = Closed }, Cmd.none )
 
                 _ ->
-                    openPalette model
+                    ( { model | modal = CommandPalette CommandPalette.init }, Cmd.none )
 
         ClickedCommands ->
-            openPalette model
+            ( { model | modal = CommandPalette CommandPalette.init }, Cmd.none )
 
-        ChangedCommandQuery query ->
-            ( { model | modal = CommandPalette { query = query, selected = 0 } }
-            , scrollToCommand 0
-            )
-
-        SelectedCommand index ->
-            ( mapPalette (\palette -> { palette | selected = index }) model, Cmd.none )
-
-        MovedCommandSelection delta ->
+        ChangedPalette change ->
             case model.modal of
                 CommandPalette palette ->
                     let
-                        count =
-                            List.length (paletteResults model palette.query)
-
-                        selected =
-                            if count == 0 then
-                                0
-
-                            else
-                                modBy count (palette.selected + delta)
+                        ( changed, scrolling ) =
+                            CommandPalette.update (commands model) change palette
                     in
-                    ( { model | modal = CommandPalette { palette | selected = selected } }
-                    , scrollToCommand selected
-                    )
+                    ( { model | modal = CommandPalette changed }, Cmd.map ChangedPalette scrolling )
 
                 _ ->
                     ( model, Cmd.none )
@@ -708,13 +672,13 @@ update msg model =
             ( { model | modal = mapPackagesDialog (\dialog -> { dialog | query = query }) model.modal }, Cmd.none )
 
         GotCatalog (Ok catalog) ->
-            ( { model | catalog = CatalogLoaded catalog }, Cmd.none )
+            ( { model | catalog = PackageCatalog.Loaded catalog }, Cmd.none )
 
         GotCatalog (Err _) ->
-            ( { model | catalog = CatalogFailed }, Cmd.none )
+            ( { model | catalog = PackageCatalog.Failed }, Cmd.none )
 
         ClickedRetryCatalog ->
-            loadCatalog { model | catalog = CatalogNotLoaded }
+            loadCatalog { model | catalog = PackageCatalog.NotLoaded }
 
         ClickedAddPackage package ->
             savePackages (addPackages [ package ] model.packages)
@@ -740,17 +704,8 @@ update msg model =
         ClosedModal ->
             ( { model | modal = Closed }, Cmd.none )
 
-        ChangedAppearance appearance ->
-            updateSettings (\settings -> { settings | appearance = appearance }) model
-
-        ChangedFontSize fontSize ->
-            updateSettings (\settings -> { settings | fontSize = fontSize }) model
-
-        ToggledVimMode vimMode ->
-            updateSettings (\settings -> { settings | vimMode = vimMode }) model
-
-        ToggledLineWrapping lineWrapping ->
-            updateSettings (\settings -> { settings | lineWrapping = lineWrapping }) model
+        ChangedSettings settings ->
+            ( { model | settings = settings }, Settings.save settings )
 
         ResizedWindow width ->
             ( { model | layout = layoutFor width }, Cmd.none )
@@ -963,69 +918,13 @@ mapPackagesDialog f modal =
             modal
 
 
-{-| Packages the compiler has that the code imports from but the project
-doesn't depend on directly, with those modules. Only the packages Ellie ships
-are known; for those, a missing package is one click away. That wouldn't get an
-Elm 0.18 project (elm-lang/core) any further.
+{-| The first time the packages dialog opens, or to try again.
 -}
-missingPackages : Model -> List ( Package, List String )
-missingPackages model =
-    let
-        imports =
-            List.filterMap
-                (\line ->
-                    case String.words line of
-                        "import" :: name :: _ ->
-                            Just name
-
-                        _ ->
-                            Nothing
-                )
-                (String.lines model.elmCode)
-    in
-    List.filterMap
-        (\{ package, modules } ->
-            if List.any (\{ name } -> name == package.name || name == "elm-lang/core") model.packages then
-                Nothing
-
-            else
-                case List.filter (\name -> List.member name modules) imports of
-                    [] ->
-                        Nothing
-
-                    used ->
-                        Just ( package, used )
-        )
-        (newestAvailable model.available)
-
-
-{-| One entry per package, at its newest version, sorted by name.
--}
-newestAvailable : List Compiler.Available -> List Compiler.Available
-newestAvailable available =
-    List.foldl
-        (\entry newest ->
-            case Dict.get entry.package.name newest of
-                Just kept ->
-                    if Package.isNewer entry.package.version kept.package.version then
-                        Dict.insert entry.package.name entry newest
-
-                    else
-                        newest
-
-                Nothing ->
-                    Dict.insert entry.package.name entry newest
-        )
-        Dict.empty
-        available
-        |> Dict.values
-
-
 loadCatalog : Model -> ( Model, Cmd Msg )
 loadCatalog model =
     case model.catalog of
-        CatalogNotLoaded ->
-            ( { model | catalog = CatalogLoading }, PackageCatalog.fetch GotCatalog )
+        PackageCatalog.NotLoaded ->
+            ( { model | catalog = PackageCatalog.Loading }, PackageCatalog.fetch GotCatalog )
 
         _ ->
             ( model, Cmd.none )
@@ -1047,26 +946,7 @@ copyText origin revision copyable =
             origin ++ Route.toString (Route.Revision revision.id)
 
         EmbedCode ->
-            "<iframe src=\""
-                ++ origin
-                ++ embedPath revision
-                ++ "\" style=\"width:100%; height:400px; border:0; overflow:hidden;\" sandbox=\""
-                ++ embedSandbox
-                ++ "\"></iframe>"
-
-
-embedPath : Revision -> String
-embedPath revision =
-    "/embed/" ++ revision.id
-
-
-{-| An embed runs someone's program on another site, so it's kept from things
-like navigating that site. What it opens in a new tab ("Edit on Ellie") leaves
-the sandbox: inside it, the editor couldn't download a zip.
--}
-embedSandbox : String
-embedSandbox =
-    "allow-modals allow-forms allow-popups allow-popups-to-escape-sandbox allow-scripts allow-same-origin"
+            Embed.code origin revision
 
 
 titleId : String
@@ -1074,24 +954,11 @@ titleId =
     "project-title"
 
 
-{-| What an untitled project is called.
+{-| What a project without a title is called.
 -}
-displayTitle : String -> String
-displayTitle title =
-    if String.isEmpty (String.trim title) then
-        "Untitled"
-
-    else
-        String.trim title
-
-
-updateSettings : (Settings -> Settings) -> Model -> ( Model, Cmd Msg )
-updateSettings transform model =
-    let
-        settings =
-            transform model.settings
-    in
-    ( { model | settings = settings }, Settings.save settings )
+untitled : String
+untitled =
+    "Untitled"
 
 
 {-| Collapses an open editor, or opens a collapsed one. Collapsing the only open
@@ -1197,7 +1064,7 @@ commands model =
 
         appearance label icon value =
             when (settings.appearance /= value)
-                (command "Settings" label icon Nothing [ "theme", "appearance", "color" ] (ChangedAppearance value))
+                (command "Settings" label icon Nothing [ "theme", "appearance", "color" ] (ChangedSettings { settings | appearance = value }))
 
         flavor ( value, name ) =
             case settings.appearance of
@@ -1206,11 +1073,11 @@ commands model =
 
                 Settings.System current ->
                     when (current /= value)
-                        (command "Settings" ("Use " ++ name ++ " when dark") Icon.moon Nothing [ "catppuccin", "theme", "flavor" ] (ChangedAppearance (Settings.System value)))
+                        (command "Settings" ("Use " ++ name ++ " when dark") Icon.moon Nothing [ "catppuccin", "theme", "flavor" ] (ChangedSettings { settings | appearance = Settings.System value }))
 
                 Settings.Dark current ->
                     when (current /= value)
-                        (command "Settings" ("Use " ++ name) Icon.moon Nothing [ "catppuccin", "theme", "flavor" ] (ChangedAppearance (Settings.Dark value)))
+                        (command "Settings" ("Use " ++ name) Icon.moon Nothing [ "catppuccin", "theme", "flavor" ] (ChangedSettings { settings | appearance = Settings.Dark value }))
 
         larger =
             List.head (List.filter (\size -> size > settings.fontSize) Settings.fontSizes)
@@ -1253,17 +1120,17 @@ commands model =
          ]
             ++ List.map flavor Settings.darkFlavors
             ++ [ if settings.vimMode then
-                    command "Settings" "Turn off vim mode" Icon.codeBracketSquare Nothing [ "keys", "bindings" ] (ToggledVimMode False)
+                    command "Settings" "Turn off vim mode" Icon.codeBracketSquare Nothing [ "keys", "bindings" ] (ChangedSettings { settings | vimMode = False })
 
                  else
-                    command "Settings" "Turn on vim mode" Icon.codeBracketSquare Nothing [ "keys", "bindings" ] (ToggledVimMode True)
+                    command "Settings" "Turn on vim mode" Icon.codeBracketSquare Nothing [ "keys", "bindings" ] (ChangedSettings { settings | vimMode = True })
                , if settings.lineWrapping then
-                    command "Settings" "Turn off line wrapping" Icon.bars3BottomLeft Nothing [ "wrap", "lines" ] (ToggledLineWrapping False)
+                    command "Settings" "Turn off line wrapping" Icon.bars3BottomLeft Nothing [ "wrap", "lines" ] (ChangedSettings { settings | lineWrapping = False })
 
                  else
-                    command "Settings" "Turn on line wrapping" Icon.bars3BottomLeft Nothing [ "wrap", "lines" ] (ToggledLineWrapping True)
-               , Maybe.andThen (\size -> command "Settings" ("Increase the font size to " ++ String.fromInt size ++ " px") Icon.magnifyingGlassPlus Nothing [ "bigger", "zoom", "text" ] (ChangedFontSize size)) larger
-               , Maybe.andThen (\size -> command "Settings" ("Decrease the font size to " ++ String.fromInt size ++ " px") Icon.magnifyingGlassMinus Nothing [ "smaller", "zoom", "text" ] (ChangedFontSize size)) smaller
+                    command "Settings" "Turn on line wrapping" Icon.bars3BottomLeft Nothing [ "wrap", "lines" ] (ChangedSettings { settings | lineWrapping = True })
+               , Maybe.andThen (\size -> command "Settings" ("Increase the font size to " ++ String.fromInt size ++ " px") Icon.magnifyingGlassPlus Nothing [ "bigger", "zoom", "text" ] (ChangedSettings { settings | fontSize = size })) larger
+               , Maybe.andThen (\size -> command "Settings" ("Decrease the font size to " ++ String.fromInt size ++ " px") Icon.magnifyingGlassMinus Nothing [ "smaller", "zoom", "text" ] (ChangedSettings { settings | fontSize = size })) smaller
                ]
         )
 
@@ -1279,77 +1146,29 @@ shortcuts model =
             (commands model)
 
 
-paletteResults : Model -> String -> List (CommandPalette.Command Msg)
-paletteResults model query =
-    CommandPalette.search query (commands model)
-
-
-openPalette : Model -> ( Model, Cmd Msg )
-openPalette model =
-    ( { model | modal = CommandPalette { query = "", selected = 0 } }, Cmd.none )
-
-
-mapPalette : (Palette -> Palette) -> Model -> Model
-mapPalette f model =
-    case model.modal of
-        CommandPalette palette ->
-            { model | modal = CommandPalette (f palette) }
-
-        _ ->
-            model
-
-
-{-| Keeps the selected command in view when the arrows move past the edge of
-the list.
--}
-scrollToCommand : Int -> Cmd Msg
-scrollToCommand index =
-    Task.map3
-        (\item list viewport ->
-            let
-                top =
-                    item.element.y - list.element.y + viewport.viewport.y
-
-                bottom =
-                    top + item.element.height
-
-                padding =
-                    8
-            in
-            if top < viewport.viewport.y + padding then
-                Just (top - padding)
-
-            else if bottom > viewport.viewport.y + viewport.viewport.height - padding then
-                Just (bottom + padding - viewport.viewport.height)
-
-            else
-                Nothing
-        )
-        (Dom.getElement (CommandPalette.itemId index))
-        (Dom.getElement CommandPalette.listId)
-        (Dom.getViewportOf CommandPalette.listId)
-        |> Task.andThen
-            (\scrollTop ->
-                case scrollTop of
-                    Just y ->
-                        Dom.setViewportOf CommandPalette.listId 0 y
-
-                    Nothing ->
-                        Task.succeed ()
-            )
-        |> Task.attempt (\_ -> NoOp)
-
-
 
 -- OUTPUT
 
 
 view : Model -> { title : String, heading : Html Msg, actions : List (Html Msg), content : Html Msg }
 view model =
-    { title = displayTitle model.title
+    { title =
+        if String.isEmpty (String.trim model.title) then
+            untitled
+
+        else
+            String.trim model.title
     , heading =
         Html.div [ Attributes.class "flex min-w-0 items-center gap-x-3" ]
-            [ viewTitle model.title
+            [ InlineField.view
+                { id = titleId
+                , value = model.title
+                , placeholder = untitled
+                , label = "Project name"
+                , maxLength = 100
+                , onInput = ChangedTitle
+                , onEnter = PressedTitleEnter
+                }
             , viewSave model
             ]
     , actions =
@@ -1367,7 +1186,7 @@ view model =
                      else
                         Icon.play
                     )
-            , title = Just ("Compile (" ++ String.join " " (Shortcuts.keys model.platform compileShortcut) ++ ")")
+            , title = Just ("Compile (" ++ Shortcuts.toString model.platform compileShortcut ++ ")")
             , disabled = model.status == Compiling
             , compact = True
             , onClick = ClickedCompile
@@ -1405,23 +1224,35 @@ view model =
                     Html.text ""
 
                 SettingsModal ->
-                    viewSettings model.settings
+                    SettingsModal.view
+                        { settings = model.settings
+                        , onChange = ChangedSettings
+                        , onClose = ClosedModal
+                        }
 
-                PackagesModal dialog ->
-                    viewPackages dialog model
+                PackagesModal { query, removed } ->
+                    PackagesModal.view
+                        { query = query
+                        , installed = model.packages
+                        , removed = removed
+                        , available = model.available
+                        , catalog = model.catalog
+                        , onQuery = ChangedPackageQuery
+                        , onAdd = ClickedAddPackage
+                        , onRemove = ClickedRemovePackage
+                        , onRetry = ClickedRetryCatalog
+                        , onClose = ClosedModal
+                        }
 
                 CommandPalette palette ->
                     CommandPalette.view
-                        { query = palette.query
-                        , selected = palette.selected
-                        , results = paletteResults model palette.query
+                        { commands = commands model
                         , platform = model.platform
-                        , onQuery = ChangedCommandQuery
-                        , onSelect = SelectedCommand
-                        , onMove = MovedCommandSelection
+                        , onChange = ChangedPalette
                         , onRun = RanCommand
                         , onClose = ClosedModal
                         }
+                        palette
             ]
     }
 
@@ -1459,13 +1290,7 @@ viewCommandsButton platform =
         [ Icon.view [ Icon.class "size-5 lg:hidden" ] Icon.bolt
         , Html.span [ Attributes.class "sr-only lg:not-sr-only" ] [ Html.text "Commands" ]
         , Html.span [ Attributes.class "hidden gap-x-1 lg:flex", Attributes.attribute "aria-hidden" "true" ]
-            (List.map
-                (\key ->
-                    Html.kbd [ Attributes.class "min-w-5 rounded border border-ctp-surface1 px-1 text-center font-sans text-xs text-ctp-subtext0" ]
-                        [ Html.text key ]
-                )
-                (Shortcuts.keys platform paletteShortcut)
-            )
+            (Shortcuts.viewKeys platform paletteShortcut)
         ]
 
 
@@ -1476,9 +1301,6 @@ the icons only.
 viewSave : Model -> Html Msg
 viewSave model =
     let
-        shortcut =
-            " (" ++ String.join " " (Shortcuts.keys model.platform saveShortcut) ++ ")"
-
         quiet =
             "inline-flex shrink-0 items-center gap-x-1 rounded-md px-1.5 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-ctp-mauve"
 
@@ -1529,65 +1351,10 @@ viewSave model =
                 Html.button
                     [ Attributes.type_ "button"
                     , Attributes.class (quiet ++ " text-ctp-mauve hover:bg-ctp-surface0")
-                    , Attributes.title ("Save a new revision" ++ shortcut)
+                    , Attributes.title ("Save a new revision (" ++ Shortcuts.toString model.platform saveShortcut ++ ")")
                     , Html.Events.onClick ClickedSave
                     ]
                     [ icon Icon.cloudArrowUp, label "Save" ]
-
-
-{-| The project's name, edited in place. Empty shows as "Untitled". The field
-is as wide as its text (an invisible copy of it sizes the grid cell), so the
-save control sits right after it.
--}
-viewTitle : String -> Html Msg
-viewTitle title =
-    let
-        text =
-            "-mx-2 col-start-1 row-start-1 min-w-0 px-2 py-1 text-base font-semibold sm:text-sm"
-    in
-    Html.div [ Attributes.class "inline-grid min-w-0 max-w-xs" ]
-        [ Html.span
-            [ Attributes.class (text ++ " invisible truncate whitespace-pre")
-            , Attributes.attribute "aria-hidden" "true"
-            ]
-            [ Html.text
-                (if String.isEmpty title then
-                    "Untitled"
-
-                 else
-                    title
-                )
-            ]
-        , Html.input
-            [ Attributes.id titleId
-            , Attributes.type_ "text"
-            , Attributes.value title
-
-            -- Otherwise the field's default width of 20 characters sets the
-            -- cell's minimum.
-            , Attributes.size 1
-            , Attributes.placeholder "Untitled"
-            , Attributes.attribute "aria-label" "Project name"
-            , Attributes.maxlength 100
-            , Attributes.autocomplete False
-            , Attributes.spellcheck False
-            , Attributes.attribute "enterkeyhint" "done"
-            , Html.Events.onInput ChangedTitle
-            , Html.Events.on "keydown"
-                (Decode.field "key" Decode.string
-                    |> Decode.andThen
-                        (\key ->
-                            if key == "Enter" then
-                                Decode.succeed PressedTitleEnter
-
-                            else
-                                Decode.fail "not Enter"
-                        )
-                )
-            , Attributes.class (text ++ " w-[calc(100%+1rem)] truncate rounded-md bg-transparent text-ctp-text placeholder:text-ctp-subtext0 hover:bg-ctp-surface0/60 focus:bg-ctp-base focus:outline-2 focus:-outline-offset-1 focus:outline-ctp-mauve")
-            ]
-            []
-        ]
 
 
 {-| `compact` drops the words that only repeat what the color says, for the
@@ -1637,21 +1404,19 @@ viewStatus { compact } status =
 viewEditors : Model -> Html Msg
 viewEditors model =
     let
-        viewEditorPanel editor =
-            let
-                isOpen =
-                    model.collapsedEditor /= Just editor
-            in
-            Html.div [ Attributes.class "flex h-full flex-col" ]
-                [ viewToggleHeader { expanded = isOpen, onClick = ClickedEditorHeader editor } (editorHeader model editor)
-                , viewCollapsible isOpen (viewEditor model editor)
-                ]
+        viewPanel editor =
+            Panel.view
+                { header = editorHeader model editor
+                , isOpen = model.collapsedEditor /= Just editor
+                , onToggle = ClickedEditorHeader editor
+                , content = viewEditor model editor
+                }
     in
     SplitPane.view
         { direction = SplitPane.Vertical
         , ratio = model.editorsRatio
         , originalRatio = 0.75
-        , minSize = { first = headerHeight, second = headerHeight }
+        , minSize = { first = Panel.headerHeight, second = Panel.headerHeight }
         , collapsed =
             Maybe.map
                 (\editor ->
@@ -1664,26 +1429,19 @@ viewEditors model =
                 )
                 model.collapsedEditor
         , onResize = ResizedEditors
-        , first = viewEditorPanel ElmEditor
-        , second = viewEditorPanel HtmlEditor
+        , first = viewPanel ElmEditor
+        , second = viewPanel HtmlEditor
         }
 
 
-{-| Panel headers are `h-10`; a collapsed editor keeps just its header.
--}
-headerHeight : Int
-headerHeight =
-    40
-
-
-editorHeader : Model -> Editor -> Header Msg
+editorHeader : Model -> Editor -> Panel.Header Msg
 editorHeader model editor =
     case editor of
         ElmEditor ->
-            { icon = Icon.elm, label = fileName model, aside = viewFormatting model.formatting }
+            Panel.Title { icon = Icon.elm, label = fileName model, aside = viewFormatting model.formatting }
 
         HtmlEditor ->
-            { icon = Icon.codeBracket, label = "index.html", aside = [] }
+            Panel.Title { icon = Icon.codeBracket, label = "index.html", aside = [] }
 
 
 {-| `Main.elm`, or whatever the program's module is called.
@@ -1691,36 +1449,6 @@ editorHeader model editor =
 fileName : Model -> String
 fileName model =
     String.dropLeft (String.length "src/") (Source.path model.elmCode)
-
-
-{-| The type of the name at the cursor, like a status line; the hover card
-shows more. Works with the keyboard and on touch screens. Hidden when the
-cursor isn't on a name.
--}
-viewSymbolBar : Maybe CodeEditor.Symbol -> Html msg
-viewSymbolBar symbol =
-    case symbol of
-        Just { signature, link } ->
-            Html.div [ Attributes.class "flex h-7 shrink-0 items-center gap-x-3 border-t border-ctp-surface0 bg-ctp-mantle px-3 text-xs" ]
-                [ Html.code [ Attributes.class "min-w-0 flex-1 truncate text-ctp-subtext1", Attributes.title signature ]
-                    [ Html.text (String.join " " (String.words signature)) ]
-                , case link of
-                    Just { label, url } ->
-                        Html.a
-                            [ Attributes.href url
-                            , Attributes.target "_blank"
-                            , Attributes.rel "noopener"
-                            , Attributes.title (label ++ " on package.elm-lang.org")
-                            , Attributes.class "shrink-0 font-medium text-ctp-mauve hover:underline"
-                            ]
-                            [ Html.text "Docs ↗" ]
-
-                    Nothing ->
-                        Html.text ""
-                ]
-
-        Nothing ->
-            Html.text ""
 
 
 viewFormatting : Formatting -> List (Html msg)
@@ -1754,7 +1482,13 @@ viewEditor model editor =
                     [ CodeEditor.view
                         { value = model.elmCode
                         , mode = CodeEditor.Elm
-                        , linterMessages = linterMessages model.status
+                        , problems =
+                            case model.status of
+                                Failed report ->
+                                    Report.problems report
+
+                                _ ->
+                                    []
                         , fontSize = model.settings.fontSize
                         , vimMode = model.settings.vimMode
                         , lineWrapping = model.settings.lineWrapping
@@ -1763,14 +1497,14 @@ viewEditor model editor =
                         , jump = Nothing
                         }
                     ]
-                , viewSymbolBar model.symbol
+                , CodeEditor.viewSymbol model.symbol
                 ]
 
         HtmlEditor ->
             CodeEditor.view
                 { value = model.htmlCode
                 , mode = CodeEditor.Html
-                , linterMessages = []
+                , problems = []
                 , fontSize = model.settings.fontSize
                 , vimMode = model.settings.vimMode
                 , lineWrapping = model.settings.lineWrapping
@@ -1778,78 +1512,6 @@ viewEditor model editor =
                 , onSymbol = Nothing
                 , jump = Nothing
                 }
-
-
-linterMessages : Status -> List CodeEditor.LinterMessage
-linterMessages status =
-    case status of
-        Failed report ->
-            Report.problems report
-                |> List.map
-                    (\problem ->
-                        { message = problem.title
-                        , from = problem.region.start
-                        , to = problem.region.end
-                        }
-                    )
-
-        _ ->
-            []
-
-
-type alias Header msg =
-    { icon : Icon
-    , label : String
-    , aside : List (Html msg)
-    }
-
-
-{-| A panel header that opens and closes its panel.
--}
-viewToggleHeader : { expanded : Bool, onClick : msg } -> Header msg -> Html msg
-viewToggleHeader { expanded, onClick } header =
-    Html.button
-        [ Attributes.type_ "button"
-        , Attributes.class "flex h-10 w-full shrink-0 items-center gap-x-2 border-b border-ctp-surface0 bg-ctp-mantle px-3 text-left hover:bg-ctp-surface0/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ctp-mauve"
-        , Attributes.attribute "aria-expanded"
-            (if expanded then
-                "true"
-
-             else
-                "false"
-            )
-        , Html.Events.onClick onClick
-        ]
-        (viewHeaderContent header
-            ++ [ Icon.view
-                    [ Icon.classList
-                        [ ( "size-5 shrink-0 text-ctp-overlay1 transition-transform duration-300", True )
-                        , ( "rotate-180", expanded )
-                        ]
-                    ]
-                    Icon.chevronDown
-               ]
-        )
-
-
-viewHeaderContent : Header msg -> List (Html msg)
-viewHeaderContent { icon, label, aside } =
-    [ Icon.view [ Icon.class "size-4 shrink-0 text-ctp-overlay1" ] icon
-    , Html.span [ Attributes.class "min-w-0 truncate text-sm font-medium text-ctp-subtext1" ] [ Html.text label ]
-    , Html.div [ Attributes.class "ml-auto flex items-center gap-x-2" ] aside
-    ]
-
-
-{-| Content under a toggle header. Closed content stays mounted, so editors keep
-their state, but can't be focused.
--}
-viewCollapsible : Bool -> Html msg -> Html msg
-viewCollapsible isOpen content =
-    Html.div
-        [ Attributes.class "min-h-0 flex-1 overflow-hidden"
-        , Attributes.property "inert" (Encode.bool (not isOpen))
-        ]
-        [ content ]
 
 
 viewWorkbench : Model -> Html Msg
@@ -1879,77 +1541,21 @@ viewWorkbench model =
         ]
 
 
-{-| The program's output, debugger and logs, and sharing the project. Like
-Ellie's workbench, the others take over the output pane while the program
-keeps running underneath. No tab ever changes width, so they stay put.
-
-Goes in a `@container`: a narrow one has no room for the icons, and scrolls
-the tabs if they still don't fit.
-
+{-| The program's output, debugger and logs, and sharing the project. The
+others take over the output pane while the program keeps running underneath.
 -}
 viewOutputTabs : Model -> Html Msg
 viewOutputTabs model =
-    let
-        viewTab tab icon label extra =
-            Html.button
-                [ Attributes.type_ "button"
-                , Attributes.attribute "role" "tab"
-                , Attributes.attribute "aria-selected"
-                    (if model.outputTab == tab then
-                        "true"
-
-                     else
-                        "false"
-                    )
-                , Attributes.class "relative flex shrink-0 items-center gap-x-1.5 rounded-md px-1.5 py-1 text-sm font-medium text-ctp-subtext0 hover:text-ctp-text focus-visible:outline-2 focus-visible:outline-ctp-mauve aria-selected:bg-ctp-surface0 aria-selected:text-ctp-text @md:px-2"
-                , Html.Events.onClick (ClickedOutputTab tab)
-                ]
-                (Icon.view [ Icon.class "hidden size-4 shrink-0 @md:block" ] icon
-                    :: Html.text label
-                    :: extra
-                )
-
-        logCount =
-            List.length model.logs
-
-        -- Wide enough for "99+" from the start. A narrow container only has
-        -- room for a dot. Each run starts from 0; the transitions soften that.
-        viewLogCount =
-            [ Html.span
-                [ Attributes.classList
-                    [ ( "rounded-full text-center text-xs/5 font-medium transition-colors @max-md:sr-only @md:w-8", True )
-                    , ( "text-ctp-overlay1", logCount == 0 )
-                    , ( "bg-ctp-surface1 text-ctp-subtext1", logCount > 0 )
-                    ]
-                ]
-                [ Html.text
-                    (if logCount > 99 then
-                        "99+"
-
-                     else
-                        String.fromInt logCount
-                    )
-                ]
-            , Html.span
-                [ Attributes.classList
-                    [ ( "absolute top-1 right-0.5 size-1.5 rounded-full bg-ctp-mauve transition-opacity @md:hidden", True )
-                    , ( "opacity-0", logCount == 0 )
-                    ]
-                ]
-                []
+    Tabs.view
+        { tabs =
+            [ { value = ProgramTab, icon = Icon.computerDesktop, label = "Output", count = Nothing }
+            , { value = DebuggerTab, icon = Icon.bugAnt, label = "Debug", count = Nothing }
+            , { value = LogsTab, icon = Icon.commandLine, label = "Logs", count = Just (List.length model.logs) }
+            , { value = ShareTab, icon = Icon.share, label = "Share", count = Nothing }
             ]
-    in
-    Html.div
-        [ Attributes.attribute "role" "tablist"
-
-        -- The padding keeps focus outlines from being cut off.
-        , Attributes.class "-m-0.5 flex min-w-0 items-center gap-x-1 overflow-x-auto p-0.5 [scrollbar-width:none]"
-        ]
-        [ viewTab ProgramTab Icon.computerDesktop "Output" []
-        , viewTab DebuggerTab Icon.bugAnt "Debug" []
-        , viewTab LogsTab Icon.commandLine "Logs" viewLogCount
-        , viewTab ShareTab Icon.share "Share" []
-        ]
+        , selected = model.outputTab
+        , onSelect = ClickedOutputTab
+        }
 
 
 viewOutput : Model -> Html Msg
@@ -1980,13 +1586,11 @@ viewOutput model =
 
             Nothing ->
                 if model.held then
-                    Html.div [ Attributes.class "flex h-full flex-col" ]
-                        [ viewEmptyTab
-                            { icon = Icon.arrowPath
-                            , title = "This program isn’t running"
-                            , description = "It froze the page last time, probably with an endless loop. Compile to run it again."
-                            }
-                        ]
+                    EmptyState.view
+                        { icon = Icon.arrowPath
+                        , title = "This program isn’t running"
+                        , description = "It froze the page last time, probably with an endless loop. Compile to run it again."
+                        }
 
                 else
                     Html.div [ Attributes.class "flex h-full flex-col items-center justify-center gap-y-3 text-sm text-ctp-subtext0" ]
@@ -1996,10 +1600,17 @@ viewOutput model =
         , viewProblems model
         , case model.outputTab of
             LogsTab ->
-                viewLogs model.logFilter model.logs
+                viewOver
+                    [ Logs.view
+                        { logs = model.logs
+                        , filter = model.logFilter
+                        , onFilter = ChangedLogFilter
+                        , onClear = ClickedClearLogs
+                        }
+                    ]
 
             ShareTab ->
-                viewShare model
+                viewOver [ viewShare model ]
 
             ProgramTab ->
                 Html.text ""
@@ -2009,14 +1620,21 @@ viewOutput model =
         ]
 
 
-{-| Over the program until its debugger loads, or for as long as it runs if it
-has none.
+{-| Over the program, which keeps running underneath.
+-}
+viewOver : List (Html msg) -> Html msg
+viewOver =
+    Html.div [ Attributes.class "absolute inset-0 overflow-auto overscroll-contain bg-ctp-base" ]
+
+
+{-| Until the program's debugger loads, or for as long as it runs if it has
+none.
 -}
 viewNoDebugger : Html msg
 viewNoDebugger =
-    Html.div [ Attributes.class "absolute inset-0 bg-ctp-base" ]
-        [ Html.div [ Attributes.class "flex h-full animate-fade-in-late flex-col" ]
-            [ viewEmptyTab
+    viewOver
+        [ Html.div [ Attributes.class "h-full animate-fade-in-late" ]
+            [ EmptyState.view
                 { icon = Icon.bugAnt
                 , title = "No debugger yet"
                 , description = "It opens here when the program starts, if it’s a Browser.sandbox, element, document or application."
@@ -2025,171 +1643,55 @@ viewNoDebugger =
         ]
 
 
-{-| What a tab says while it has nothing to show.
--}
-viewEmptyTab : { icon : Icon, title : String, description : String } -> Html msg
-viewEmptyTab { icon, title, description } =
-    Html.div [ Attributes.class "flex flex-1 flex-col items-center justify-center gap-y-2 px-6 text-center" ]
-        [ Icon.view [ Icon.class "size-8 text-ctp-overlay0" ] icon
-        , Html.p [ Attributes.class "text-sm font-medium text-ctp-text" ] [ Html.text title ]
-        , Html.p [ Attributes.class "max-w-sm text-sm text-ctp-subtext0" ] [ Html.text description ]
-        ]
-
-
-{-| Every section stays mounted, so the editors keep their state and the
-program keeps running while collapsed.
+{-| The output's tabs are its header: choosing one also opens it.
 -}
 viewStacked : Model -> Html Msg
 viewStacked model =
     let
-        viewEditorSection editor =
-            let
-                isExpanded =
-                    model.expanded == EditorSection editor
-            in
-            viewSection isExpanded
-                (viewToggleHeader { expanded = isExpanded, onClick = ClickedSection (EditorSection editor) } (editorHeader model editor))
-                (viewEditor model editor)
-
-        outputExpanded =
-            model.expanded == OutputSection
+        editorPanel editor =
+            { value = EditorSection editor
+            , header = editorHeader model editor
+            , content = viewEditor model editor
+            }
     in
-    Html.div [ Attributes.class "flex h-full flex-col" ]
-        [ viewEditorSection ElmEditor
-        , viewEditorSection HtmlEditor
-        , viewSection outputExpanded (viewOutputSectionHeader outputExpanded model) (viewOutput model)
-        ]
-
-
-{-| The output section's tabs are its header: choosing one also opens the
-section.
--}
-viewOutputSectionHeader : Bool -> Model -> Html Msg
-viewOutputSectionHeader isExpanded model =
-    Html.div [ Attributes.class "@container flex h-10 w-full shrink-0 items-center gap-x-2 border-b border-ctp-surface0 bg-ctp-mantle pl-1.5" ]
-        [ viewOutputTabs model
-        , Html.button
-            [ Attributes.type_ "button"
-            , Attributes.class "flex h-full shrink-0 grow items-center justify-end gap-x-2 pr-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ctp-mauve"
-            , Attributes.attribute "aria-expanded"
-                (if isExpanded then
-                    "true"
-
-                 else
-                    "false"
-                )
-            , Attributes.attribute "aria-label" "Output"
-            , Html.Events.onClick (ClickedSection OutputSection)
+    Panel.viewStacked
+        { panels =
+            [ editorPanel ElmEditor
+            , editorPanel HtmlEditor
+            , { value = OutputSection
+              , header =
+                    Panel.Controls
+                        { label = "Output"
+                        , controls = viewOutputTabs model
+                        , aside = [ viewStatus { compact = True } model.status ]
+                        }
+              , content = viewOutput model
+              }
             ]
-            [ viewStatus { compact = True } model.status
-            , Icon.view
-                [ Icon.classList
-                    [ ( "size-5 shrink-0 text-ctp-overlay1 transition-transform duration-300", True )
-                    , ( "rotate-180", isExpanded )
-                    ]
-                ]
-                Icon.chevronDown
-            ]
-        ]
-
-
-{-| Collapsed sections shrink to their header; the expanded one grows into the
-rest of the screen.
--}
-viewSection : Bool -> Html Msg -> Html Msg -> Html Msg
-viewSection isExpanded header content =
-    Html.section
-        [ Attributes.classList
-            [ ( "flex min-h-0 shrink-0 basis-10 flex-col transition-[flex-grow] duration-300 ease-in-out", True )
-            , ( "grow", isExpanded )
-            ]
-        ]
-        [ header
-        , viewCollapsible isExpanded content
-        ]
+        , expanded = model.expanded
+        , onExpand = ClickedSection
+        }
 
 
 viewProblems : Model -> Html Msg
 viewProblems model =
     case model.status of
         Failed report ->
-            Html.div [ Attributes.class "absolute inset-0 overflow-auto overscroll-contain bg-ctp-base" ]
-                [ viewMissingPackages (missingPackages model)
+            viewOver
+                [ MissingPackages.view
+                    { elm = model.elmCode
+                    , packages = model.packages
+                    , available = model.available
+                    , onAdd = ClickedAddMissingPackages
+                    }
                 , Errors.view { onJump = Nothing } report
                 ]
 
         Crashed message ->
-            Html.div [ Attributes.class "absolute inset-0 overflow-auto overscroll-contain bg-ctp-base" ] [ Errors.viewCrash message ]
+            viewOver [ Errors.viewCrash message ]
 
         _ ->
             Html.text ""
-
-
-{-| `Debug.log` calls and runtime exceptions, newest first, filtered by label.
--}
-viewLogs : String -> List Output.Log -> Html Msg
-viewLogs filter logs =
-    let
-        needle =
-            String.toLower (String.trim filter)
-
-        shown =
-            if String.isEmpty needle then
-                logs
-
-            else
-                List.filter (\log -> String.contains needle (String.toLower log.label)) logs
-    in
-    Html.div [ Attributes.class "absolute inset-0 flex flex-col bg-ctp-base" ]
-        [ Html.div [ Attributes.class "flex shrink-0 items-center gap-x-2 border-b border-ctp-surface0 p-2" ]
-            [ Html.div [ Attributes.class "grid min-w-0 flex-1 grid-cols-1" ]
-                [ Html.input
-                    [ Attributes.type_ "search"
-                    , Attributes.placeholder "Filter by label"
-                    , Attributes.attribute "aria-label" "Filter logs by label"
-                    , Attributes.value filter
-                    , Html.Events.onInput ChangedLogFilter
-                    , Attributes.class "col-start-1 row-start-1 block w-full rounded-md bg-ctp-mantle py-1.5 pr-3 pl-8 text-base text-ctp-text outline-1 -outline-offset-1 outline-ctp-surface1 placeholder:text-ctp-overlay1 focus:outline-2 focus:-outline-offset-2 focus:outline-ctp-mauve sm:text-sm/6"
-                    ]
-                    []
-                , Icon.view [ Icon.class "pointer-events-none col-start-1 row-start-1 ml-2.5 size-4 self-center text-ctp-overlay1" ] Icon.magnifyingGlass
-                ]
-            , Button.view
-                { style = Button.Secondary
-                , label = "Clear"
-                , icon = Nothing
-                , title = Just "Clear the logs"
-                , compact = False
-                , disabled = List.isEmpty logs
-                , onClick = ClickedClearLogs
-                }
-            ]
-        , if List.isEmpty logs then
-            viewEmptyTab
-                { icon = Icon.commandLine
-                , title = "No logs yet"
-                , description = "Debug.log calls show up here while the program runs."
-                }
-
-          else if List.isEmpty shown then
-            viewEmptyTab
-                { icon = Icon.commandLine
-                , title = "No logs match"
-                , description = "Try another label."
-                }
-
-          else
-            Html.ol [ Attributes.class "min-h-0 flex-1 divide-y divide-ctp-surface0/60 overflow-auto overscroll-contain font-mono text-xs" ]
-                (List.map
-                    (\log ->
-                        Html.li [ Attributes.class "flex gap-x-3 px-3 py-1.5" ]
-                            [ Html.span [ Attributes.class "shrink-0 text-ctp-lavender" ] [ Html.text log.label ]
-                            , Html.span [ Attributes.class "break-all text-ctp-subtext1" ] [ Html.text log.body ]
-                            ]
-                    )
-                    shown
-                )
-        ]
 
 
 {-| Taking the project elsewhere: a zip of what's in the editors now, and the
@@ -2199,7 +1701,7 @@ viewShare : Model -> Html Msg
 viewShare model =
     let
         section heading content =
-            Html.section [ Attributes.class "space-y-2" ] (viewGroupHeading heading :: content)
+            Html.section [ Attributes.class "space-y-2" ] (GroupHeading.view heading :: content)
 
         copyField revision copyable label =
             CopyText.view
@@ -2209,7 +1711,7 @@ viewShare model =
                 , onCopy = ClickedCopy copyable
                 }
     in
-    Html.div [ Attributes.class "@container absolute inset-0 overflow-auto overscroll-contain bg-ctp-base" ]
+    Html.div [ Attributes.class "@container" ]
         [ Html.div [ Attributes.class "mx-auto max-w-3xl space-y-6 p-4 @lg:p-6" ]
             (section "Download" [ viewDownload (Source.path model.elmCode) model.downloading ]
                 :: (case model.revision of
@@ -2231,7 +1733,7 @@ viewShare model =
                                     [ Html.text "Medium and other sites that support oEmbed turn it into an embed." ]
                                 ]
                             , section "Embed" [ copyField revision EmbedCode "Copy the embed code" ]
-                            , section "Preview" [ viewEmbedPreview revision ]
+                            , section "Preview" [ Embed.view revision ]
                             ]
                    )
             )
@@ -2309,514 +1811,4 @@ viewShareAction { description, error, button } =
                 , onClick = button.onClick
                 }
             ]
-        ]
-
-
-{-| The embed as other sites show it: the same height and sandbox.
--}
-viewEmbedPreview : Revision -> Html msg
-viewEmbedPreview revision =
-    -- Each revision gets a new frame. Sending the old one to another address
-    -- would add to the browser's history, and Back would only undo that.
-    Html.Keyed.node "div"
-        [ Attributes.class "overflow-hidden rounded-md outline-1 outline-ctp-surface1" ]
-        [ ( revision.id
-          , Html.iframe
-                [ Attributes.src (embedPath revision)
-                , Attributes.sandbox embedSandbox
-                , Attributes.title "Preview of the embed"
-                , Attributes.class "block h-[400px] w-full"
-                ]
-                []
-          )
-        ]
-
-
-packageSearchId : String
-packageSearchId =
-    "package-search"
-
-
-{-| With no query, the project's packages; while typing, the best matches
-among the latest releases. Search only ever offers a package's latest version;
-a project that already has an older one keeps it until updated.
--}
-viewPackages : PackagesDialog -> Model -> Html Msg
-viewPackages { query, removed } model =
-    Modal.view
-        { onClose = Just ClosedModal
-        , initialFocusId = Just packageSearchId
-        , title = "Packages"
-        , body =
-            [ Html.div [ Attributes.class "sticky -top-5 z-10 -mx-5 -mt-5 bg-ctp-mantle px-5 pt-5 pb-3" ]
-                [ Html.div [ Attributes.class "grid grid-cols-1" ]
-                    [ Html.input
-                        [ Attributes.id packageSearchId
-                        , Attributes.type_ "search"
-                        , Attributes.value query
-                        , Attributes.placeholder "Search package.elm-lang.org"
-                        , Attributes.attribute "aria-label" "Search package.elm-lang.org"
-                        , Attributes.autocomplete False
-                        , Attributes.spellcheck False
-                        , Html.Events.onInput ChangedPackageQuery
-                        , Attributes.class "col-start-1 row-start-1 block w-full rounded-md bg-ctp-base py-2 pr-3 pl-9 text-base text-ctp-text outline-1 -outline-offset-1 outline-ctp-surface1 placeholder:text-ctp-overlay1 focus:outline-2 focus:-outline-offset-2 focus:outline-ctp-mauve sm:text-sm/6"
-                        ]
-                        []
-                    , Icon.view [ Icon.class "pointer-events-none col-start-1 row-start-1 ml-3 size-4 self-center text-ctp-overlay1" ] Icon.magnifyingGlass
-                    ]
-                ]
-            , if String.isEmpty (String.trim query) then
-                viewInstalledPackages removed model
-
-              else
-                viewPackageResults query model
-            ]
-        }
-
-
-{-| The project's packages, with any removed while the dialog is open (so a
-removal can be undone), then a few suggestions.
--}
-viewInstalledPackages : List Package -> Model -> Html Msg
-viewInstalledPackages removed model =
-    let
-        rows =
-            List.sortBy (Tuple.first >> .name)
-                (List.map (\package -> ( package, True )) model.packages
-                    ++ List.map (\package -> ( package, False )) removed
-                )
-
-        isListed name =
-            List.any (\( package, _ ) -> package.name == name) rows
-
-        suggestions =
-            case model.catalog of
-                CatalogLoaded catalog ->
-                    List.filterMap (\name -> PackageCatalog.find name catalog) suggestedPackages
-                        |> List.filter (\entry -> not (isListed entry.package.name))
-
-                _ ->
-                    []
-    in
-    Html.div [ Attributes.class "flex flex-col gap-y-6" ]
-        [ Html.section []
-            [ viewGroupHeading "In this project"
-            , Html.ul [ Attributes.class "divide-y divide-ctp-surface0" ]
-                (List.map
-                    (\( package, installed ) ->
-                        if installed then
-                            viewInstalledPackage model package
-
-                        else
-                            viewRemovedPackage package
-                    )
-                    rows
-                )
-            ]
-        , if List.isEmpty suggestions then
-            Html.text ""
-
-          else
-            Html.section []
-                [ viewGroupHeading "Suggested"
-                , Html.ul [ Attributes.class "divide-y divide-ctp-surface0" ]
-                    (List.map (viewPackageResult model) suggestions)
-                ]
-        , Html.p [ Attributes.class "text-sm text-ctp-subtext0" ]
-            [ Html.text "Search package.elm-lang.org above for anything else. Changes apply when you compile." ]
-        ]
-
-
-{-| Small, broadly useful packages. Big ones (elm-ui, elm-css) are a search
-away instead.
--}
-suggestedPackages : List String
-suggestedPackages =
-    [ "elm/http", "elm/json", "elm/random", "elm/svg", "elm/time" ]
-
-
-viewRemovedPackage : Package -> Html Msg
-viewRemovedPackage package =
-    Html.li [ Attributes.class "flex items-center gap-x-3 py-3" ]
-        [ Html.div [ Attributes.class "min-w-0 flex-1 opacity-60" ]
-            [ Html.p [ Attributes.class "truncate text-sm font-medium text-ctp-subtext0 line-through" ] [ Html.text package.name ]
-            , Html.p [ Attributes.class "mt-0.5 text-xs text-ctp-subtext0" ]
-                [ Html.span [ Attributes.class "font-mono" ] [ Html.text (Package.versionToString package.version) ]
-                , Html.text " · Removed"
-                ]
-            ]
-        , Html.button
-            [ Attributes.type_ "button"
-            , Attributes.class "shrink-0 rounded-md px-2 py-1 text-xs font-semibold text-ctp-mauve hover:bg-ctp-surface0 focus-visible:outline-2 focus-visible:outline-ctp-mauve"
-            , Html.Events.onClick (ClickedAddPackage package)
-            ]
-            [ Html.text "Undo" ]
-        ]
-
-
-{-| Above compile errors: packages the code imports from that the project
-lacks, most likely removed by mistake.
--}
-viewMissingPackages : List ( Package, List String ) -> Html Msg
-viewMissingPackages missing =
-    case missing of
-        [] ->
-            Html.text ""
-
-        _ ->
-            Html.div [ Attributes.class "m-4 rounded-md bg-ctp-yellow/10 p-4 outline-1 -outline-offset-1 outline-ctp-yellow/30" ]
-                [ Html.div [ Attributes.class "flex gap-x-3" ]
-                    [ Icon.view [ Icon.class "size-5 shrink-0 text-ctp-yellow" ] Icon.cube
-                    , Html.div [ Attributes.class "min-w-0 text-sm text-ctp-text" ]
-                        [ Html.p [ Attributes.class "font-medium" ]
-                            [ Html.text "The code imports from packages this project doesn’t have" ]
-                        , Html.ul [ Attributes.class "mt-2 space-y-1 text-ctp-subtext1" ]
-                            (List.map
-                                (\( package, modules ) ->
-                                    Html.li []
-                                        [ Html.span [ Attributes.class "font-medium text-ctp-text" ] [ Html.text package.name ]
-                                        , Html.text (" for " ++ String.join ", " modules)
-                                        ]
-                                )
-                                missing
-                            )
-                        , Html.div [ Attributes.class "mt-3" ]
-                            [ Button.view
-                                { style = Button.Primary
-                                , label =
-                                    case missing of
-                                        [ ( package, _ ) ] ->
-                                            "Add " ++ package.name ++ " and compile"
-
-                                        _ ->
-                                            "Add them and compile"
-                                , icon = Nothing
-                                , title = Nothing
-                                , disabled = False
-                                , compact = False
-                                , onClick = ClickedAddMissingPackages (List.map Tuple.first missing)
-                                }
-                            ]
-                        ]
-                    ]
-                ]
-
-
-viewGroupHeading : String -> Html msg
-viewGroupHeading label =
-    Html.h3 [ Attributes.class "text-xs/6 font-semibold tracking-wide text-ctp-overlay1 uppercase" ]
-        [ Html.text label ]
-
-
-viewInstalledPackage : Model -> Package -> Html Msg
-viewInstalledPackage model package =
-    let
-        latest =
-            case model.catalog of
-                CatalogLoaded catalog ->
-                    PackageCatalog.find package.name catalog
-                        |> Maybe.map (.package >> .version)
-                        |> Maybe.andThen
-                            (\version ->
-                                if Package.isNewer version package.version then
-                                    Just version
-
-                                else
-                                    Nothing
-                            )
-
-                _ ->
-                    Nothing
-    in
-    Html.li [ Attributes.class "flex items-center gap-x-3 py-3" ]
-        [ Html.div [ Attributes.class "min-w-0 flex-1" ]
-            [ viewPackageName package
-            , Html.p [ Attributes.class "mt-0.5 flex flex-wrap gap-x-2 text-xs text-ctp-subtext0" ]
-                (Html.span [ Attributes.class "font-mono" ] [ Html.text (Package.versionToString package.version) ]
-                    :: viewAvailability model package
-                )
-            ]
-        , case latest of
-            Just version ->
-                Html.button
-                    [ Attributes.type_ "button"
-                    , Attributes.class "shrink-0 rounded-md px-2 py-1 text-xs font-semibold text-ctp-mauve hover:bg-ctp-surface0 focus-visible:outline-2 focus-visible:outline-ctp-mauve"
-                    , Html.Events.onClick (ClickedAddPackage { package | version = version })
-                    ]
-                    [ Html.text ("Update to " ++ Package.versionToString version) ]
-
-            Nothing ->
-                Html.text ""
-        , if package.name == "elm/core" then
-            Html.span [ Attributes.class "shrink-0 px-2 text-xs text-ctp-overlay1" ] [ Html.text "Required" ]
-
-          else
-            Button.iconOnly { label = "Remove " ++ package.name, icon = Icon.x, onClick = ClickedRemovePackage package }
-        ]
-
-
-viewPackageResults : String -> Model -> Html Msg
-viewPackageResults query model =
-    case model.catalog of
-        CatalogLoaded catalog ->
-            case PackageCatalog.search query catalog of
-                [] ->
-                    Html.p [ Attributes.class "py-10 text-center text-sm text-ctp-subtext0" ]
-                        [ Html.text ("No packages match “" ++ String.trim query ++ "”.") ]
-
-                results ->
-                    Html.ul [ Attributes.class "divide-y divide-ctp-surface0" ]
-                        (List.map (viewPackageResult model) results)
-
-        CatalogFailed ->
-            Html.div [ Attributes.class "flex flex-col items-center gap-y-3 py-10 text-center text-sm text-ctp-subtext0" ]
-                [ Html.p [] [ Html.text "Couldn’t load the package list." ]
-                , Button.view
-                    { style = Button.Secondary
-                    , label = "Try again"
-                    , icon = Nothing
-                    , title = Nothing
-                    , disabled = False
-                    , compact = False
-                    , onClick = ClickedRetryCatalog
-                    }
-                ]
-
-        _ ->
-            Html.div [ Attributes.class "flex items-center justify-center gap-x-2 py-10 text-sm text-ctp-subtext0" ]
-                [ Icon.view [ Icon.class "size-4 text-ctp-mauve" ] Icon.spinner
-                , Html.text "Loading packages…"
-                ]
-
-
-viewPackageResult : Model -> PackageCatalog.Entry -> Html Msg
-viewPackageResult model { package, summary } =
-    let
-        installed =
-            List.filter (\p -> p.name == package.name) model.packages |> List.head
-    in
-    Html.li [ Attributes.class "flex items-start gap-x-3 py-3" ]
-        [ Html.div [ Attributes.class "min-w-0 flex-1" ]
-            [ Html.div [ Attributes.class "flex flex-wrap items-baseline gap-x-2" ]
-                [ viewPackageName package
-                , Html.span [ Attributes.class "font-mono text-xs text-ctp-overlay1" ] [ Html.text (Package.versionToString package.version) ]
-                ]
-            , Html.p [ Attributes.class "mt-0.5 line-clamp-2 text-sm text-ctp-subtext0" ] [ Html.text summary ]
-            , Html.p [ Attributes.class "flex flex-wrap gap-x-2 text-xs" ] (viewAvailability model package)
-            ]
-        , case installed of
-            Just current ->
-                if current.version == package.version then
-                    Html.span [ Attributes.class "flex shrink-0 items-center gap-x-1 py-1.5 text-sm font-medium text-ctp-green" ]
-                        [ Icon.view [ Icon.class "size-4" ] Icon.check, Html.text "Added" ]
-
-                else
-                    Button.view
-                        { style = Button.Secondary
-                        , label = "Update"
-                        , icon = Nothing
-                        , title = Just ("Replace " ++ Package.versionToString current.version ++ " with " ++ Package.versionToString package.version)
-                        , disabled = False
-                        , compact = False
-                        , onClick = ClickedAddPackage package
-                        }
-
-            Nothing ->
-                Button.view
-                    { style = Button.Secondary
-                    , label = "Add"
-                    , icon = Nothing
-                    , title = Nothing
-                    , disabled = False
-                    , compact = False
-                    , onClick = ClickedAddPackage package
-                    }
-        ]
-
-
-{-| `author/` dimmed, the project name prominent; links to its docs.
--}
-viewPackageName : Package -> Html msg
-viewPackageName package =
-    let
-        ( author, project ) =
-            case String.split "/" package.name of
-                [ a, p ] ->
-                    ( a ++ "/", p )
-
-                _ ->
-                    ( "", package.name )
-    in
-    Html.a
-        [ Attributes.href (Package.docsUrl package)
-        , Attributes.target "_blank"
-        , Attributes.rel "noopener"
-        , Attributes.class "min-w-0 truncate text-sm font-medium text-ctp-text hover:underline focus-visible:outline-2 focus-visible:outline-ctp-mauve"
-        ]
-        [ Html.span [ Attributes.class "text-ctp-subtext0" ] [ Html.text author ]
-        , Html.text project
-        ]
-
-
-{-| Only the packages Ellie ships with compile, until it can download others.
-Says nothing until the compiler has said which those are.
--}
-viewAvailability : Model -> Package -> List (Html msg)
-viewAvailability model package =
-    if List.isEmpty model.available || List.any (\available -> available.package == package) model.available then
-        []
-
-    else
-        [ Html.span [ Attributes.class "text-ctp-yellow" ] [ Html.text "Not downloadable yet" ] ]
-
-
-viewSettings : Settings -> Html Msg
-viewSettings settings =
-    Modal.view
-        { onClose = Just ClosedModal
-        , initialFocusId = Nothing
-        , title = "Settings"
-        , body =
-            [ Html.div [ Attributes.class "space-y-6" ]
-                [ viewSettingsGroup "Appearance"
-                    (viewSetting
-                        { id = "settings-appearance"
-                        , label = "Mode"
-                        , description = "Light, dark, or match your device."
-                        , stackOnMobile = True
-                        }
-                        (viewAppearanceModes settings.appearance)
-                        :: viewFlavors settings.appearance
-                    )
-                , viewSettingsGroup "Editor"
-                    [ viewSetting
-                        { id = "settings-font-size"
-                        , label = "Font size"
-                        , description = "Both editors; at least 16 px on small and touch screens."
-                        , stackOnMobile = False
-                        }
-                        (Select.view
-                            { id = "settings-font-size"
-                            , options = List.map (\size -> ( size, String.fromInt size ++ " px" )) Settings.fontSizes
-                            , selected = settings.fontSize
-                            , onSelect = ChangedFontSize
-                            }
-                        )
-                    , viewSetting
-                        { id = "settings-vim-mode"
-                        , label = "Vim mode"
-                        , description = "Vim key bindings in the editors."
-                        , stackOnMobile = False
-                        }
-                        (Toggle.view
-                            { id = "settings-vim-mode"
-                            , checked = settings.vimMode
-                            , onToggle = ToggledVimMode
-                            }
-                        )
-                    , viewSetting
-                        { id = "settings-line-wrapping"
-                        , label = "Wrap lines"
-                        , description = "Long lines continue below instead of scrolling sideways."
-                        , stackOnMobile = False
-                        }
-                        (Toggle.view
-                            { id = "settings-line-wrapping"
-                            , checked = settings.lineWrapping
-                            , onToggle = ToggledLineWrapping
-                            }
-                        )
-                    ]
-                , Html.p [ Attributes.class "text-sm text-ctp-subtext0" ]
-                    [ Html.text "Ellie is built on open source software. "
-                    , Html.a
-                        [ Attributes.href "/licenses"
-                        , Attributes.target "_blank"
-                        , Attributes.rel "noopener"
-                        , Attributes.class "font-medium text-ctp-mauve hover:underline"
-                        ]
-                        [ Html.text "See the licenses" ]
-                    ]
-                ]
-            ]
-        }
-
-
-{-| Switching between the modes that can be dark keeps the dark flavor.
--}
-viewAppearanceModes : Settings.Appearance -> Html Msg
-viewAppearanceModes appearance =
-    let
-        dark =
-            Settings.darkFlavor appearance
-    in
-    Segmented.view
-        { name = "appearance"
-        , labelledBy = "settings-appearance-label"
-        , options =
-            [ { value = Settings.System dark, label = "System", icon = Icon.computerDesktopMini }
-            , { value = Settings.Light, label = "Light", icon = Icon.sun }
-            , { value = Settings.Dark dark, label = "Dark", icon = Icon.moon }
-            ]
-        , selected = appearance
-        , onSelect = ChangedAppearance
-        }
-
-
-{-| Only the modes that can be dark offer a flavor; light is always Latte.
--}
-viewFlavors : Settings.Appearance -> List (Html Msg)
-viewFlavors appearance =
-    let
-        viewDarkFlavor description toAppearance dark =
-            viewSetting
-                { id = "settings-dark-flavor"
-                , label = "Dark theme"
-                , description = description
-                , stackOnMobile = False
-                }
-                (Select.view
-                    { id = "settings-dark-flavor"
-                    , options = Settings.darkFlavors
-                    , selected = dark
-                    , onSelect = toAppearance >> ChangedAppearance
-                    }
-                )
-    in
-    case appearance of
-        Settings.System dark ->
-            [ viewDarkFlavor "When your device is dark." Settings.System dark ]
-
-        Settings.Light ->
-            []
-
-        Settings.Dark dark ->
-            [ viewDarkFlavor "Catppuccin flavor." Settings.Dark dark ]
-
-
-viewSettingsGroup : String -> List (Html msg) -> Html msg
-viewSettingsGroup title settings =
-    Html.section []
-        [ viewGroupHeading title
-        , Html.div [ Attributes.class "divide-y divide-ctp-surface0" ] settings
-        ]
-
-
-{-| A label and description beside their control; `stackOnMobile` puts wide
-controls under the label on small screens.
--}
-viewSetting : { id : String, label : String, description : String, stackOnMobile : Bool } -> Html msg -> Html msg
-viewSetting { id, label, description, stackOnMobile } control =
-    Html.div
-        [ Attributes.classList
-            [ ( "flex gap-x-6 py-4", True )
-            , ( "flex-col gap-y-3 sm:flex-row sm:items-center sm:justify-between", stackOnMobile )
-            , ( "items-center justify-between", not stackOnMobile )
-            ]
-        ]
-        [ Html.label [ Attributes.for id, Attributes.id (id ++ "-label"), Attributes.class "flex min-w-0 flex-col" ]
-            [ Html.span [ Attributes.class "text-sm/6 font-medium text-ctp-text" ] [ Html.text label ]
-            , Html.span [ Attributes.class "text-sm text-ctp-subtext0" ] [ Html.text description ]
-            ]
-        , Html.div [ Attributes.class "shrink-0" ] [ control ]
         ]

@@ -400,7 +400,7 @@ viewCode state =
                   , CodeEditor.view
                         { value = value
                         , mode = mode
-                        , linterMessages = []
+                        , problems = []
                         , fontSize = 14
                         , vimMode = False
                         , lineWrapping = False

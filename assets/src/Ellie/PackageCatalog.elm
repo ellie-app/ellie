@@ -1,6 +1,7 @@
 module Ellie.PackageCatalog exposing
     ( Catalog
     , Entry
+    , Status(..)
     , fetch
     , find
     , search
@@ -23,6 +24,15 @@ type Catalog
         { entries : List Indexed
         , byName : Dict String Entry
         }
+
+
+{-| Where fetching it is at.
+-}
+type Status
+    = NotLoaded
+    | Loading
+    | Loaded Catalog
+    | Failed
 
 
 type alias Entry =
