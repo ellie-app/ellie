@@ -41,7 +41,7 @@ Open http://localhost:8080. Vite serves the frontend there and passes API reques
 | `elm-format` | `elm-format.wasm` | elm-format 0.8.8 |
 | `packages` | `home.bin` | the packages in `wasm/packages/elm.json`, compiled |
 
-The first two are Haskell, and need autoconf and a GHC that targets wasm; the install command is at the top of `wasm/build.sh`.
+The first two are Haskell, built from upstream's source with the patches in `wasm/`, and have upstream's license next to them. They need autoconf and a GHC that targets wasm; the install command is at the top of `wasm/build.sh`.
 
 `mix wasm.test` runs the app's own workers and fails if they compile, report an error or format differently from native elm and elm-format.
 

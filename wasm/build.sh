@@ -31,6 +31,7 @@ compile() (
   command -v wasm32-wasi-cabal > /dev/null || . ~/.ghc-wasm/env
   wasm32-wasi-cabal build "exe:$1"
   wasm-opt -O2 --strip-debug "$(wasm32-wasi-cabal list-bin "exe:$1")" -o "$out/$1.wasm"
+  cp upstream/LICENSE "$out/$1.LICENSE"
 )
 
 mkdir -p "$out"
