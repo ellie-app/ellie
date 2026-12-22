@@ -1,0 +1,36 @@
+# Deployed with `mix deploy`. Reference: https://fly.io/docs/reference/configuration/
+app = "ellie-next"
+primary_region = "iad"
+# Fly's default, SIGINT, kills the release instead of stopping it.
+kill_signal = "SIGTERM"
+
+[env]
+  DATABASE_PATH = "/data/ellie.db"
+  PHX_HOST = "next.ellie-app.com"
+
+[mounts]
+  source = "data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 4000
+  force_https = true
+  # Never stopped for being idle. If it stops anyway, the next request starts it.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/"
+    grace_period = "10s"
+    interval = "30s"
+    timeout = "5s"
+
+    # Without this the app redirects the check to HTTPS, which fails it.
+    [http_service.checks.headers]
+      X-Forwarded-Proto = "https"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

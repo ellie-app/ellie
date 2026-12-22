@@ -1,0 +1,7 @@
+# Only what the Dockerfile copies.
+*
+!config
+!lib
+!mix.exs
+!mix.lock
+!priv
