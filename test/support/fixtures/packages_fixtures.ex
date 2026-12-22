@@ -41,6 +41,7 @@ defmodule Ellie.PackagesFixtures do
   def stub_package(name, hash, github) do
     test = self()
     endpoint = "/packages/#{name}/1.0.0/endpoint.json"
+    elm_json = "/packages/#{name}/1.0.0/elm.json"
 
     Req.Test.stub(PackageSite, fn conn ->
       if conn.request_path != "/all-packages", do: send(test, {:asked, conn.request_path})
@@ -51,6 +52,9 @@ defmodule Ellie.PackagesFixtures do
 
         {"package.elm-lang.org", ^endpoint} ->
           Req.Test.json(conn, %{url: "https://github.com/#{name}/zipball/1.0.0/", hash: hash})
+
+        {"package.elm-lang.org", ^elm_json} ->
+          Plug.Conn.send_resp(conn, 200, "the site's elm.json")
 
         {"package.elm-lang.org", _} ->
           Plug.Conn.send_resp(conn, 500, "endpoint.json: getFileStatus: does not exist")

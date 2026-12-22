@@ -4,10 +4,16 @@ defmodule Ellie.Packages.Archive do
   folder, `elm-json-f8a2b3c/`, with the whole repository in it.
   """
 
+  @doc "What compiling against the package takes, and its license, as `{path, bytes}`."
+  @spec files(binary()) :: [{String.t(), binary()}]
+  def files(zip) do
+    {:ok, files} = :zip.unzip(zip, [:memory, file_filter: &needed?(elem(&1, 1))])
+    for {name, bytes} <- files, do: {path(name), bytes}
+  end
+
   @doc """
-  What compiling against the package takes, and its license, as one gzipped
-  file. It's laid out like home.bin (`wasm/packages/bundle.mjs`), with paths
-  relative to the package:
+  The files as one, gzipped. It's laid out like home.bin
+  (`wasm/packages/bundle.mjs`), with paths relative to the package:
 
       [u32 LE manifest length][manifest JSON: [{ path, size }]][bytes...]
   """
@@ -15,16 +21,13 @@ defmodule Ellie.Packages.Archive do
   def pack(zip) do
     {:ok, files} = :zip.unzip(zip, [:memory, file_filter: &packed?(elem(&1, 1))])
 
-    manifest =
-      Jason.encode!(for {name, bytes} <- files, do: %{path: path(name), size: byte_size(bytes)})
-
     :zlib.gzip([
       <<byte_size(manifest)::little-32>>,
-      manifest | for({_name, bytes} <- files, do: bytes)
+      manifest | for({_path, bytes} <- files, do: bytes)
     ])
   end
 
-  defp packed?(name),
+  defp needed?(name),
     do: path(name) =~ ~r{\A(elm\.json|LICENSE|src/.+\.elm|src/Elm/Kernel/.+\.js)\z}
 
   defp path(name) do

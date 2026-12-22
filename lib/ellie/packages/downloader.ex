@@ -54,22 +54,20 @@ defmodule Ellie.Packages.Downloader do
           {:error, reason} = error ->
             {:reply, error, Map.put(missing, package, {reason, now})}
 
-          files ->
-            {:reply, {:ok, files}, missing}
+          packed ->
+            {:reply, {:ok, packed}, missing}
         end
     end
   end
 
   defp download(name, version) do
     with :ok <- listed(name, version),
-         {:ok, zip, hash} <- PackageSite.zip(name, version) do
-      if Archive.published?(zip, hash, name) do
-        files = Archive.pack(zip)
-        :ok = Packages.store(name, version, files)
-        files
-      else
-        {:error, :gone}
-      end
+         {:ok, zip, hash} <- PackageSite.zip(name, version),
+         true <- Archive.published?(zip, hash, name) || {:error, :gone},
+         {:ok, files} <- with_elm_json(Archive.files(zip), name, version) do
+      packed = Archive.pack(files)
+      :ok = Packages.store(name, version, packed)
+      packed
     end
   end
 

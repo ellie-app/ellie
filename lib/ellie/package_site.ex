@@ -45,6 +45,15 @@ defmodule Ellie.PackageSite do
     end
   end
 
+  @doc "The elm.json a package version was published with."
+  @spec elm_json(String.t(), String.t()) :: {:ok, binary()} | {:error, :unavailable}
+  def elm_json(name, version) do
+    case get("#{@site}/packages/#{name}/#{version}/elm.json") do
+      {:ok, 200, body} -> {:ok, body}
+      _ -> {:error, :unavailable}
+    end
+  end
+
   defp endpoint(name, version) do
     case get("#{@site}/packages/#{name}/#{version}/endpoint.json") do
       {:ok, 200, body} ->
