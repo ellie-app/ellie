@@ -10,7 +10,15 @@ import SplitPane from "../Ellie/Ui/SplitPane.js";
 import Theme from "../Ellie/Theme.js";
 import Zip from "../Ellie/Zip.js";
 import LanguageServer from "../Ellie/LanguageServer/start.js";
-import { loadDraft, loadSettings, saveDraft, saveSettings } from "../Ellie/Storage.js";
+import {
+  loadDraft,
+  loadSettings,
+  markStarted,
+  markStarting,
+  neverStarted,
+  saveDraft,
+  saveSettings,
+} from "../Ellie/Storage.js";
 
 const settings = loadSettings();
 
@@ -23,6 +31,8 @@ const app = Elm.App.Main.init({
     origin: location.origin,
     // Shortcuts show ⌘ and use it instead of Ctrl on Apple platforms.
     isMac: /mac|iphone|ipad/i.test(navigator.userAgentData?.platform ?? navigator.platform),
+    // This project's program froze the page the last time it was open.
+    neverStarted: neverStarted(),
   },
 });
 
@@ -35,7 +45,7 @@ Compiler.start(app, { onProject: LanguageServer.setProject });
 Formatter.start(app);
 CodeEditor.start(app);
 Modal.start(app);
-Output.start(app);
+Output.start(app, { onStarting: markStarting, onStarted: markStarted });
 Shortcuts.start(app);
 SplitPane.start(app);
 Zip.start(app);

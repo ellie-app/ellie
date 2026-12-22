@@ -56,6 +56,10 @@ import Task
 -- STATE
 
 
+{-| `runs` keys the program's frame, so every compile starts it again. A `held`
+program waits for one: it never finished starting the last time this project
+was open, so starting it now would probably freeze the page again.
+-}
 type alias Model =
     { navKey : Nav.Key
     , origin : String
@@ -75,6 +79,8 @@ type alias Model =
     , status : Status
     , requestedHtml : String
     , compiled : Maybe { js : String, html : String }
+    , runs : Int
+    , held : Bool
     , logs : List Output.Log
     , logFilter : String
     , workbenchRatio : Float
@@ -204,8 +210,9 @@ type OutputTab
 -- INITIAL STATE
 
 
-{-| Flags are `{ draft, settings, viewportWidth, origin, isMac }`; draft and
-settings may be null. `revision` is the saved project at this address, if any.
+{-| Flags are `{ draft, settings, viewportWidth, origin, isMac, neverStarted }`;
+draft and settings may be null. `revision` is the saved project at this
+address, if any.
 The draft in localStorage wins when it's of the same project: edits of that
 revision, or of a project never saved when there is no revision.
 -}
@@ -252,9 +259,11 @@ init navKey flags revision =
         platform =
             Decode.decodeValue (Decode.field "isMac" Shortcuts.platformDecoder) flags
                 |> Result.withDefault Shortcuts.Other
+
+        held =
+            Decode.decodeValue (Decode.field "neverStarted" Decode.bool) flags
+                |> Result.withDefault False
     in
-    -- Not `compile`: opening a project doesn't replace the stored draft until
-    -- it's edited.
     ( { navKey = navKey
       , origin = origin
       , revision = revision
@@ -273,6 +282,8 @@ init navKey flags revision =
       , status = Compiling
       , requestedHtml = draft.html
       , compiled = Nothing
+      , runs = 0
+      , held = held
       , logs = []
       , logFilter = ""
       , workbenchRatio = 0.5
@@ -448,21 +459,27 @@ update msg model =
             ( model, Task.attempt (\_ -> NoOp) (Dom.blur titleId) )
 
         ChangedElm elmCode ->
-            ( { model
-                | elmCode = elmCode
-                , formatting =
-                    case model.formatting of
-                        FormatFailed _ ->
-                            NotFormatting
+            let
+                edited =
+                    { model
+                        | elmCode = elmCode
+                        , formatting =
+                            case model.formatting of
+                                FormatFailed _ ->
+                                    NotFormatting
 
-                        _ ->
-                            model.formatting
-              }
-            , Cmd.none
-            )
+                                _ ->
+                                    model.formatting
+                    }
+            in
+            ( edited, saveDraft edited )
 
         ChangedHtml htmlCode ->
-            ( { model | htmlCode = htmlCode }, Cmd.none )
+            let
+                edited =
+                    { model | htmlCode = htmlCode }
+            in
+            ( edited, saveDraft edited )
 
         ClickedCompile ->
             compile (showRun model)
@@ -558,19 +575,20 @@ update msg model =
             ( downloaded, Cmd.batch [ posting, downloading ] )
 
         GotOutcome (Compiler.Compiled { js, ms }) ->
-            let
-                compiled =
-                    Just { js = js, html = model.requestedHtml }
-            in
             ( finishCompile
-                { model
-                    | status = Compiled ms
-                    , compiled = compiled
+                -- With another compile on its way, this one is already stale.
+                (if model.held || model.pendingCompiles > 1 then
+                    { model | status = Compiled ms }
 
-                    -- A changed program runs again and reports its debugger anew.
-                    , canDebug = model.canDebug && compiled == model.compiled
-                    , logs = []
-                }
+                 else
+                    { model
+                        | status = Compiled ms
+                        , compiled = Just { js = js, html = model.requestedHtml }
+                        , runs = model.runs + 1
+                        , canDebug = False
+                        , logs = []
+                    }
+                )
             , Cmd.none
             )
 
@@ -755,10 +773,7 @@ update msg model =
 compile : Model -> ( Model, Cmd Msg )
 compile model =
     ( { model | status = Compiling, requestedHtml = model.htmlCode, pendingCompiles = model.pendingCompiles + 1 }
-    , Cmd.batch
-        [ Compiler.compile { elm = model.elmCode, packages = model.packages }
-        , saveDraft model
-        ]
+    , Compiler.compile { elm = model.elmCode, packages = model.packages }
     )
 
 
@@ -775,9 +790,13 @@ showRun model =
 
             else
                 model.outputTab
+        , held = False
     }
 
 
+{-| For every edit, as it's made: opening or running a project that isn't edited
+leaves the draft of another one alone.
+-}
 saveDraft : Model -> Cmd msg
 saveDraft model =
     Draft.save (Maybe.map .id model.revision) (toDraft model)
@@ -1901,14 +1920,19 @@ viewOutput model =
         [ case model.compiled of
             Just compiled ->
                 Html.div [ Attributes.class "h-full" ]
-                    [ Output.view
-                        { html = compiled.html
-                        , elmSource = Just compiled.js
-                        , showDebugger = model.outputTab == DebuggerTab
-                        , onLog = GotLog
-                        , onRuntimeException = GotRuntimeException
-                        , onCanDebug = GotCanDebug
-                        }
+                    [ Html.Keyed.node "div"
+                        [ Attributes.class "h-full" ]
+                        [ ( String.fromInt model.runs
+                          , Output.view
+                                { html = compiled.html
+                                , elmSource = Just compiled.js
+                                , showDebugger = model.outputTab == DebuggerTab
+                                , onLog = GotLog
+                                , onRuntimeException = GotRuntimeException
+                                , onCanDebug = GotCanDebug
+                                }
+                          )
+                        ]
                     , if model.outputTab == DebuggerTab && not model.canDebug then
                         viewNoDebugger
 
@@ -1917,10 +1941,20 @@ viewOutput model =
                     ]
 
             Nothing ->
-                Html.div [ Attributes.class "flex h-full flex-col items-center justify-center gap-y-3 text-sm text-ctp-subtext0" ]
-                    [ Icon.view [ Icon.class "size-6 text-ctp-mauve" ] Icon.spinner
-                    , Html.text "Loading the compiler…"
-                    ]
+                if model.held then
+                    Html.div [ Attributes.class "flex h-full flex-col" ]
+                        [ viewEmptyTab
+                            { icon = Icon.arrowPath
+                            , title = "This program isn’t running"
+                            , description = "It froze the page last time, probably with an endless loop. Compile to run it again."
+                            }
+                        ]
+
+                else
+                    Html.div [ Attributes.class "flex h-full flex-col items-center justify-center gap-y-3 text-sm text-ctp-subtext0" ]
+                        [ Icon.view [ Icon.class "size-6 text-ctp-mauve" ] Icon.spinner
+                        , Html.text "Loading the compiler…"
+                        ]
         , viewProblems model
         , case model.outputTab of
             LogsTab ->
