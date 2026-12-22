@@ -11,8 +11,12 @@
 // built inline as srcdoc: the compiled JS goes into <head> before the user's
 // scripts, so `Elm.Main.init` in the page body finds it.
 
-// Runs inside the iframe before the program. `start` is what the parent wants
-// as the page loads: { showDebugger, theme }. Messages follow later changes.
+// What the program has in its storage (see embeddedApi), for its next run.
+const storage = { localStorage: {}, sessionStorage: {} };
+
+// Runs inside the iframe before the program. `start` is what the parent has as
+// the page loads: { showDebugger, theme, storage }. Messages follow later
+// changes.
 const embeddedApi = (start) => `(function (start) {
   var parent = window.parent
 
@@ -32,6 +36,30 @@ const embeddedApi = (start) => `(function (start) {
 
   document.addEventListener('DOMContentLoaded', function () {
     parent.postMessage({ tag: 'Started' }, '*')
+  })
+
+  // A sandboxed page has no storage: just reading window.localStorage throws.
+  // These stand in for it. The parent keeps their items while Ellie is open.
+  Object.keys(start.storage).forEach(function (name) {
+    var items = Object.create({
+      getItem: function (key) { return Object.hasOwn(items, key) ? items[key] : null },
+      setItem: function (key, value) { storage[key] = value },
+      removeItem: function (key) { delete storage[key] },
+      clear: function () { Object.keys(items).forEach(storage.removeItem) },
+      key: function (index) { return Object.keys(items)[index] ?? null },
+      get length() { return Object.keys(items).length }
+    })
+    Object.assign(items, start.storage[name])
+    function keep() {
+      parent.postMessage({ tag: 'Storage', name: name, items: items }, '*')
+      return true
+    }
+    // Items are properties too: localStorage.todos = '[]'
+    var storage = new Proxy(items, {
+      set: function (_, key, value) { items[key] = String(value); return keep() },
+      deleteProperty: function (_, key) { delete items[key]; return keep() }
+    })
+    Object.defineProperty(window, name, { value: storage })
   })
 
   // The debugger closes its popup when the page unloads. Here the popup is
@@ -206,8 +234,25 @@ const embeddedApi = (start) => `(function (start) {
 // Inline script text must not end the <script> element early.
 const scriptText = (js) => js.replace(/<\/script/gi, "<\\/script").replace(/<!--/g, "<\\!--");
 
+// The `type`s of an ordinary script, not a module or data.
+const SCRIPT_TYPES = ["", "text/javascript", "application/javascript"];
+
 const buildDocument = (html, elmSource, start) => {
   const doc = new DOMParser().parseFromString(html, "text/html");
+  // The page's own scripts run last, as they always have in Ellie, so they can
+  // use a library that loads below them. Browsers only defer a script with a
+  // `src`, so each becomes a data: URL. `crossorigin` lets the page read its
+  // errors.
+  for (const script of [...doc.scripts]) {
+    if (script.hasAttribute("src") || !SCRIPT_TYPES.includes(script.type.trim().toLowerCase())) continue;
+    script.src = `data:text/javascript;charset=utf-8,${encodeURIComponent(script.textContent)}`;
+    script.defer = true;
+    // Without a `src` it did nothing. Now it would beat `defer`.
+    script.async = false;
+    script.crossOrigin = "";
+    script.textContent = "";
+    doc.body.append(script);
+  }
   const scripts = [embeddedApi(start), elmSource].map((js) => {
     const script = doc.createElement("script");
     script.textContent = scriptText(js);
@@ -325,6 +370,7 @@ const start = (_app, { onStarting, onStarted } = {}) =>
           this._frame.srcdoc = buildDocument(this._html, this._elmSource, {
             showDebugger: this._showDebugger,
             theme: this._theme(),
+            storage,
           });
         });
       }
@@ -334,6 +380,8 @@ const start = (_app, { onStarting, onStarted } = {}) =>
         const { data } = event;
         if (data.tag === "Started") {
           onStarted?.();
+        } else if (data.tag === "Storage") {
+          storage[data.name] = data.items;
         } else if (data.tag === "Log") {
           this.dispatchEvent(new CustomEvent("log", { detail: { label: data.label, body: data.body } }));
         } else if (data.tag === "RuntimeException") {
