@@ -1,0 +1,18 @@
+cabal-version: 3.0
+name: http-client-tls
+version: 0.4.0
+synopsis: wasm32 stand-in for http-client-tls: no TLS, so HTTPS requests fail fast.
+description:
+  WASI preview1 has no sockets, so the real TLS stack (tls, crypton, x509) can
+  never connect from a browser and only adds size. Elm's builder only needs
+  tlsManagerSettings; with plain defaultManagerSettings every https:// request
+  throws TlsNotSupported before touching the network, which Elm's
+  Deps.Solver.initEnv already handles by falling back to the offline registry.
+license: BSD-3-Clause
+build-type: Simple
+
+library
+  exposed-modules: Network.HTTP.Client.TLS
+  hs-source-dirs: src
+  build-depends: base, http-client
+  default-language: Haskell2010

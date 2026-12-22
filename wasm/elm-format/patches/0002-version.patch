@@ -1,0 +1,11 @@
+Upstream's Shakefile generates this module from `git describe`.
+
+diff --git a/generated/Build_elm_format.hs b/generated/Build_elm_format.hs
+new file mode 100644
+--- /dev/null
++++ b/generated/Build_elm_format.hs
+@@ -0,0 +1,4 @@
++module Build_elm_format where
++
++gitDescribe :: String
++gitDescribe = "0.8.8"

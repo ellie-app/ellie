@@ -1,0 +1,225 @@
+Store Elm Int literals as Int64 instead of the host Int.
+
+AST.Canonical/AST.Optimized/DecisionTree keep Int literals in Haskell `Int`,
+which is 32 bits on wasm32. Literals >= 2^31 wrap: elm/core's Array.bitMask
+(0xFFFFFFFF) came out as -1 and robinheghan/murmur3's constants (used by
+elm-css) went negative, so --debug and elm-css output differed from native.
+The binary format is unchanged (E.int already wrote an i64). On 64-bit hosts
+every literal fits an Int, so generated JS is unchanged there.
+Candidate for upstreaming to elm/compiler.
+
+diff --git a/compiler/src/AST/Canonical.hs b/compiler/src/AST/Canonical.hs
+index d2c913b0..aa242b4a 100644
+--- a/compiler/src/AST/Canonical.hs
++++ b/compiler/src/AST/Canonical.hs
+@@ -54,6 +54,7 @@ So it is clear why the data is kept around.
+ 
+ import qualified Data.List as List
+ import qualified Data.Map as Map
++import Data.Int (Int64)
+ import GHC.Word (Word16)
+ 
+ import qualified Bytes.Decode as D
+@@ -92,7 +93,7 @@ data Expr_
+   | VarOperator Op.Name ModuleName.Canonical N.Name Annotation -- CACHE real name for optimization
+   | Chr Char
+   | Str ES.String
+-  | Int Int
++  | Int Int64
+   | Float EF.Float
+   | List [Expr]
+   | Negate Expr
+@@ -162,7 +163,7 @@ data Pattern_
+   | PBool Union Bool
+   | PChr Char
+   | PStr ES.String
+-  | PInt Int
++  | PInt Int64
+   | PCtor
+       { _p_home :: ModuleName.Canonical
+       , _p_type :: T.Name
+diff --git a/compiler/src/AST/Optimized.hs b/compiler/src/AST/Optimized.hs
+index 0875ea4e..3537a1c5 100644
+--- a/compiler/src/AST/Optimized.hs
++++ b/compiler/src/AST/Optimized.hs
+@@ -25,6 +25,7 @@ module AST.Optimized
+ 
+ 
+ import Control.Monad (liftM, liftM2, liftM3, liftM4)
++import Data.Int (Int64)
+ import qualified Data.Map as Map
+ import qualified Data.Set as Set
+ 
+@@ -54,7 +55,7 @@ data Expr
+   = Bool Bool
+   | Chr Char
+   | Str ES.String
+-  | Int Int
++  | Int Int64
+   | Float EF.Float
+   | VarLocal N.Name
+   | VarGlobal Global
+@@ -267,7 +268,7 @@ eExpr expr =
+     Bool b           -> E.u8#  0#Word8 <> E.bool b
+     Chr c            -> E.u8#  1#Word8 <> E.char c
+     Str s            -> E.u8#  2#Word8 <> ES.encode s
+-    Int i            -> E.u8#  3#Word8 <> E.int i
++    Int i            -> E.u8#  3#Word8 <> E.i64 i
+     Float f          -> E.u8#  4#Word8 <> EF.encode f
+     VarLocal x       -> E.u8#  5#Word8 <> N.encode x
+     VarGlobal g      -> E.u8#  6#Word8 <> eGlobal g
+@@ -301,7 +302,7 @@ dExpr =
+         0  -> liftM  Bool D.bool
+         1  -> liftM  Chr D.char
+         2  -> liftM  Str ES.decode
+-        3  -> liftM  Int D.int
++        3  -> liftM  Int D.i64
+         4  -> liftM  Float EF.decode
+         5  -> liftM  VarLocal N.decode
+         6  -> liftM  VarGlobal dGlobal
+diff --git a/compiler/src/Generate/JavaScript/Expression.hs b/compiler/src/Generate/JavaScript/Expression.hs
+index 37fe89d7..3dfaa049 100644
+--- a/compiler/src/Generate/JavaScript/Expression.hs
++++ b/compiler/src/Generate/JavaScript/Expression.hs
+@@ -14,9 +14,11 @@ module Generate.JavaScript.Expression
+ 
+ 
+ import Prelude hiding (and, or, not, negate, truncate)
++import qualified Data.ByteString.Builder as B
+ import Data.ByteString.Builder.Prim ((>$<), (>*<))
+ import qualified Data.ByteString.Builder.Prim as P
+ import qualified Data.Char as Char
++import Data.Int (Int64)
+ import qualified Data.IntMap as IntMap
+ import qualified Data.List as List
+ import qualified Data.Map as Map
+@@ -66,7 +68,7 @@ generate mode expression =
+           Mode.Prod _ -> JS.String (P.primBounded charUtf8 c)
+ 
+     Opt.Str      s -> JsExpr $ JS.String (Utf8.toBuilder s)
+-    Opt.Int      i -> JsExpr $ JS.Int i
++    Opt.Int      i -> JsExpr $ intLiteral i
+     Opt.Float    f -> JsExpr $ JS.Float (Utf8.toBuilder f)
+     Opt.VarLocal x -> JsExpr $ JS.Ref (JsName.fromLocal x)
+ 
+@@ -560,6 +562,16 @@ comp idealOp backupOp backupInt left right =
+ 
+ 
+ 
++-- Elm Int literals are Int64 so they survive hosts with a 32-bit Int (wasm32).
++-- JS.Int holds a host Int, so a literal that does not fit one is emitted as
++-- raw digits. On 64-bit hosts every literal fits and output is unchanged.
++intLiteral :: Int64 -> JS.Expr
++intLiteral i =
++  if toInteger i >= toInteger (minBound :: Int) && toInteger i <= toInteger (maxBound :: Int)
++    then JS.Int (fromIntegral i)
++    else JS.Float (B.int64Dec i)
++
++
+ isLiteral :: JS.Expr -> Bool
+ isLiteral expr =
+   case expr of
+@@ -833,7 +845,7 @@ generateIfTest mode root (path, test) =
+ 
+     DT.IsBool True  -> value
+     DT.IsBool False -> JS.Prefix JS.PrefixNot value
+-    DT.IsInt i      -> strictEq value (JS.Int i)
++    DT.IsInt i      -> strictEq value (intLiteral i)
+ 
+     DT.IsChr char ->
+       strictEq (JS.String (P.primBounded charUtf8 char)) $
+@@ -871,7 +883,7 @@ generateCaseValue mode test =
+         Mode.Dev  _ -> JS.String (N.toBuilder name)
+         Mode.Prod _ -> JS.Int (ctorToInt home name index)
+ 
+-    DT.IsInt  i -> JS.Int i
++    DT.IsInt  i -> intLiteral i
+     DT.IsChr  c -> JS.String (P.primBounded charUtf8 c)
+     DT.IsStr  s -> JS.String (Utf8.toBuilder s)
+     DT.IsBool _ -> $(Crash.crash 'generateCaseValue) "COMPILER BUG - there should never be three tests on a boolean"
+diff --git a/compiler/src/Nitpick/PatternMatches.hs b/compiler/src/Nitpick/PatternMatches.hs
+index 6d037f14..a540815e 100644
+--- a/compiler/src/Nitpick/PatternMatches.hs
++++ b/compiler/src/Nitpick/PatternMatches.hs
+@@ -17,6 +17,7 @@ http://moscova.inria.fr/~maranget/papers/warn/warn.pdf
+ 
+ -}
+ 
++import Data.Int (Int64)
+ import qualified Data.List as List
+ import qualified Data.Map as Map
+ import qualified Data.Maybe as Maybe
+@@ -47,7 +48,7 @@ data Pattern
+ data Literal
+   = Chr Char
+   | Str ES.String
+-  | Int Int
++  | Int Int64
+   deriving (Eq)
+ 
+ 
+diff --git a/compiler/src/Optimize/DecisionTree.hs b/compiler/src/Optimize/DecisionTree.hs
+index b6b16c62..b0ab65a2 100644
+--- a/compiler/src/Optimize/DecisionTree.hs
++++ b/compiler/src/Optimize/DecisionTree.hs
+@@ -25,6 +25,7 @@ as SML/NJ to get nice trees.
+ 
+ import Control.Arrow (second)
+ import Control.Monad (liftM, liftM2, liftM5)
++import Data.Int (Int64)
+ import qualified Data.List as List
+ import qualified Data.Maybe as Maybe
+ import qualified Data.Set as Set
+@@ -81,7 +82,7 @@ data Test
+   | IsCons
+   | IsNil
+   | IsTuple
+-  | IsInt Int
++  | IsInt Int64
+   | IsChr Char
+   | IsStr ES.String
+   | IsBool Bool
+@@ -447,7 +448,7 @@ eTest test =
+     IsTuple          -> E.u8# 3#Word8
+     IsChr c          -> E.u8# 4#Word8 <> E.char c
+     IsStr s          -> E.u8# 5#Word8 <> ES.encode s
+-    IsInt i          -> E.u8# 6#Word8 <> E.int i
++    IsInt i          -> E.u8# 6#Word8 <> E.i64 i
+     IsBool b         -> E.u8# 7#Word8 <> E.bool b
+ 
+ 
+@@ -461,7 +462,7 @@ dTest =
+         3 -> pure   IsTuple
+         4 -> liftM  IsChr D.char
+         5 -> liftM  IsStr ES.decode
+-        6 -> liftM  IsInt D.int
++        6 -> liftM  IsInt D.i64
+         7 -> liftM  IsBool D.bool
+         _ -> D.expecting "DecisionTree.Test"
+ 
+diff --git a/compiler/src/Optimize/Port.hs b/compiler/src/Optimize/Port.hs
+index ebc25409..31b374d4 100644
+--- a/compiler/src/Optimize/Port.hs
++++ b/compiler/src/Optimize/Port.hs
+@@ -302,7 +302,7 @@ indexAndThen i tipe decoder =
+       return $
+         Opt.Call andThen
+           [ Opt.Function [Names.fromVarIndex i] decoder
+-          , Opt.Call index [ Opt.Int i, typeDecoder ]
++          , Opt.Call index [ Opt.Int (fromIntegral i), typeDecoder ]
+           ]
+ 
+ 
+diff --git a/compiler/src/Reporting/Error/Pattern.hs b/compiler/src/Reporting/Error/Pattern.hs
+index e80a06fc..a143593e 100644
+--- a/compiler/src/Reporting/Error/Pattern.hs
++++ b/compiler/src/Reporting/Error/Pattern.hs
+@@ -120,7 +120,7 @@ patternToDoc context pattern =
+       case literal of
+         P.Chr chr -> "'" <> D.fromChars (charToChars chr) <> "'"
+         P.Str str -> "\"" <> D.fromChars (ES.toChars str) <> "\""
+-        P.Int int -> D.fromInt int
++        P.Int int -> D.fromChars (show int)
+ 
+     NonList (P.Ctor _ n []) | n == N.unit ->
+       "()"
