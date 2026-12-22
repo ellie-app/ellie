@@ -10,6 +10,7 @@ import SplitPane from "../Ellie/Ui/SplitPane.js";
 import Theme from "../Ellie/Theme.js";
 import Zip from "../Ellie/Zip.js";
 import LanguageServer from "../Ellie/LanguageServer/start.js";
+import { openExample } from "./example.js";
 import {
   loadDraft,
   loadSettings,
@@ -21,10 +22,12 @@ import {
 } from "../Ellie/Storage.js";
 
 const settings = loadSettings();
+// Before anything reads the address, which this changes.
+const example = openExample();
 
 const app = Elm.App.Main.init({
   flags: {
-    draft: loadDraft(),
+    draft: example ?? loadDraft(),
     settings,
     viewportWidth: window.innerWidth,
     // Links and embeds are absolute.

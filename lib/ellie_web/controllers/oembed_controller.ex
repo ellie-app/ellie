@@ -21,7 +21,7 @@ defmodule EllieWeb.OembedController do
   end
 
   def show(conn, %{"url" => url} = params) when is_binary(url) do
-    with {:ok, id} <- revision_id(url),
+    with id when is_binary(id) <- revision_id(url),
          title when is_binary(title) <- Revisions.get_title(id) do
       width = size(params, "width", "maxwidth", @width)
       height = size(params, "height", "maxheight", @height)
@@ -58,24 +58,19 @@ defmodule EllieWeb.OembedController do
     end
   end
 
-  # A link to a revision on this site, as the editor (`/<id>`) or the embed
-  # (`/embed/<id>`).
+  # The revision a link on this site is to, as the editor (`/<id>`) or the embed
+  # (`/embed/<id>`), or nil.
   defp revision_id(url) do
     uri = URI.parse(url)
-    segments = String.split(String.trim(uri.path || "", "/"), "/")
 
-    with true <- uri.host == URI.parse(EllieWeb.Endpoint.url()).host,
-         {:ok, id} <- id_segment(segments),
-         true <- Id.valid?(id) do
-      {:ok, id}
-    else
-      _ -> :error
-    end
+    if uri.host == EllieWeb.Endpoint.host(),
+      do: uri.path |> to_string() |> String.split("/", trim: true) |> find_id()
   end
 
-  defp id_segment([id]), do: {:ok, id}
-  defp id_segment(["embed", id]), do: {:ok, id}
-  defp id_segment(_), do: :error
+  defp find_id(["embed" | [_ | _] = rest]), do: find_id(rest)
+  defp find_id([id]), do: if(Id.valid?(id), do: id)
+  defp find_id([project, number]), do: Revisions.get_redirect(project, number)
+  defp find_id(_), do: nil
 
   defp size(params, key, max_key, default) do
     value = positive(params[key]) || default

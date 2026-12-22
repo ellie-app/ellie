@@ -67,7 +67,7 @@ export default defineConfig({
   build: {
     outDir: "../priv/static",
     emptyOutDir: true,
-    rollupOptions: { input: { main: "index.html", embed: "embed.html", licenses: "licenses.html" } },
+    rollupOptions: { input: { main: "index.html", embed: "embed.html", terms: "terms.html", licenses: "licenses.html" } },
   },
   server: {
     strictPort: true,

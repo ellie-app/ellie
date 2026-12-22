@@ -2,7 +2,8 @@ defmodule EllieWeb.AppController do
   @moduledoc """
   Serves the HTML pages `vite build` writes to priv/static: the Elm apps,
   `index.html` (the editor) and `embed.html`, which read the revision ID from
-  the URL, and `licenses.html`. In dev, Vite serves them on :8080 instead.
+  the URL, `terms.html` and `licenses.html`. In dev, Vite serves them on :8080
+  instead.
 
   A revision's editor page also names it in `<title>` and points to its oEmbed
   (`EllieWeb.OembedController`). Link previews and embedding sites read the
@@ -36,6 +37,19 @@ defmodule EllieWeb.AppController do
   end
 
   def embed(conn, _params), do: page(conn, 200, "embed.html")
+
+  @doc "Where revisions were in Ellie's first years. Their links are still around."
+  def old_editor(conn, params), do: redirect_old(conn, params, "/")
+  def old_embed(conn, params), do: redirect_old(conn, params, "/embed/")
+
+  defp redirect_old(conn, %{"project" => project, "number" => number}, path) do
+    case Revisions.get_redirect(project, number) do
+      nil -> page(conn, 404, "index.html")
+      id -> conn |> put_status(:moved_permanently) |> redirect(to: path <> id)
+    end
+  end
+
+  def terms(conn, _params), do: page(conn, 200, "terms.html")
 
   def licenses(conn, _params), do: page(conn, 200, "licenses.html")
 
