@@ -28,6 +28,16 @@ defmodule Ellie.PackageSiteTest do
     assert PackageSite.search(server) == {:ok, "[]"}
   end
 
+  test "keeps its two lists apart", %{server: server} do
+    lists = fn -> {PackageSite.search(server), PackageSite.versions(server)} end
+
+    Req.Test.stub(PackageSite, &Plug.Conn.send_resp(&1, 200, &1.request_path))
+    assert lists.() == {{:ok, "/search.json"}, {:ok, "/all-packages"}}
+
+    Req.Test.stub(PackageSite, &Plug.Conn.send_resp(&1, 503, ""))
+    assert lists.() == {{:ok, "/search.json"}, {:ok, "/all-packages"}}
+  end
+
   test "fails without a copy when package.elm-lang.org is down", %{server: server} do
     Req.Test.stub(PackageSite, &Plug.Conn.send_resp(&1, 500, ""))
 
