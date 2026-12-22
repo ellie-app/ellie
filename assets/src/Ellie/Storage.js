@@ -26,9 +26,7 @@ export const saveSettings = (settings) => save(SETTINGS_KEY, settings);
 // The project whose program is starting. An endless loop freezes the page
 // before the program is up, so then it's still here the next time.
 const STARTING_KEY = "ellie:starting";
-// /new is another address of /.
-const project = () => location.pathname.replace(/^\/new\/?$/, "/");
 
-export const markStarting = () => save(STARTING_KEY, project());
+export const markStarting = () => save(STARTING_KEY, location.pathname);
 export const markStarted = () => save(STARTING_KEY, null);
-export const neverStarted = () => load(STARTING_KEY) === project();
+export const neverStarted = () => load(STARTING_KEY) === location.pathname;

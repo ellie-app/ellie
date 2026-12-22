@@ -8,7 +8,7 @@ port module Ellie.Draft exposing
 
 {-| The project being edited, kept in localStorage so a reload doesn't lose
 it. It remembers which saved revision it started from, if any: the editor
-restores a draft only at that revision's address (or at `/` for a project
+restores a draft only at that revision's address (or at `/new` for a project
 that was never saved).
 -}
 
