@@ -882,6 +882,9 @@ saveError error =
         Http.BadStatus 422 ->
             "The server couldn’t accept this project."
 
+        Http.BadStatus 429 ->
+            "You’ve saved a lot in a short time. You can save again in ten minutes."
+
         Http.NetworkError ->
             "Couldn’t reach the server. Check your connection and try again."
 
@@ -1309,6 +1312,20 @@ viewSave model =
 
         icon i =
             Icon.view [ Icon.class "size-4 shrink-0" ] i
+
+        -- Narrow screens have this in the Share tab.
+        withTerms button =
+            Html.div [ Attributes.class "flex shrink-0 items-center" ]
+                [ button
+                , Html.a
+                    [ Attributes.href "/terms"
+                    , Attributes.target "_blank"
+                    , Attributes.rel "noopener"
+                    , Attributes.class (quiet ++ " text-ctp-subtext0 hover:bg-ctp-surface0 hover:text-ctp-text max-lg:hidden")
+                    , Attributes.title "By saving, you agree to these terms"
+                    ]
+                    [ Html.text "Terms" ]
+                ]
     in
     if isSaving model.saving then
         Html.span [ Attributes.class (quiet ++ " text-ctp-subtext0"), Attributes.attribute "role" "status" ]
@@ -1336,25 +1353,27 @@ viewSave model =
     else
         case model.saving of
             SaveFailed message ->
-                Html.button
-                    [ Attributes.type_ "button"
-                    , Attributes.class (quiet ++ " text-ctp-red hover:bg-ctp-red/10")
-                    , Attributes.title (message ++ " Click to try again.")
-                    , Html.Events.onClick ClickedSave
-                    ]
-                    [ icon Icon.xCircle
-                    , label "Not saved"
-                    , Html.span [ Attributes.class "sr-only", Attributes.attribute "role" "alert" ] [ Html.text message ]
-                    ]
+                withTerms <|
+                    Html.button
+                        [ Attributes.type_ "button"
+                        , Attributes.class (quiet ++ " text-ctp-red hover:bg-ctp-red/10")
+                        , Attributes.title (message ++ " Click to try again.")
+                        , Html.Events.onClick ClickedSave
+                        ]
+                        [ icon Icon.xCircle
+                        , label "Not saved"
+                        , Html.span [ Attributes.class "sr-only", Attributes.attribute "role" "alert" ] [ Html.text message ]
+                        ]
 
             _ ->
-                Html.button
-                    [ Attributes.type_ "button"
-                    , Attributes.class (quiet ++ " text-ctp-mauve hover:bg-ctp-surface0")
-                    , Attributes.title ("Save a new revision (" ++ Shortcuts.toString model.platform saveShortcut ++ ")")
-                    , Html.Events.onClick ClickedSave
-                    ]
-                    [ icon Icon.cloudArrowUp, label "Save" ]
+                withTerms <|
+                    Html.button
+                        [ Attributes.type_ "button"
+                        , Attributes.class (quiet ++ " text-ctp-mauve hover:bg-ctp-surface0")
+                        , Attributes.title ("Save a new revision (" ++ Shortcuts.toString model.platform saveShortcut ++ ")")
+                        , Html.Events.onClick ClickedSave
+                        ]
+                        [ icon Icon.cloudArrowUp, label "Save" ]
 
 
 {-| `compact` drops the words that only repeat what the color says, for the
@@ -1767,7 +1786,17 @@ viewDownload path downloading =
 viewSavePrompt : Saving -> String -> Html Msg
 viewSavePrompt saving prompt =
     viewShareAction
-        { description = [ Html.text prompt ]
+        { description =
+            [ Html.text (prompt ++ " By saving, you agree to the ")
+            , Html.a
+                [ Attributes.href "/terms"
+                , Attributes.target "_blank"
+                , Attributes.rel "noopener"
+                , Attributes.class "font-medium text-ctp-mauve hover:underline"
+                ]
+                [ Html.text "terms" ]
+            , Html.text "."
+            ]
         , error =
             case saving of
                 SaveFailed message ->
