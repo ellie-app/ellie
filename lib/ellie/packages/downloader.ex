@@ -71,6 +71,17 @@ defmodule Ellie.Packages.Downloader do
     end
   end
 
+  # Elm reads it from package.elm-lang.org before it downloads the zip, so it
+  # doesn't notice that a few zips have none, like 1602/json-schema 4.1.1's.
+  defp with_elm_json(files, name, version) do
+    if List.keymember?(files, "elm.json", 0) do
+      {:ok, files}
+    else
+      with {:ok, elm_json} <- PackageSite.elm_json(name, version),
+           do: {:ok, [{"elm.json", elm_json} | files]}
+    end
+  end
+
   # Keeps made-up names from reaching package.elm-lang.org.
   defp listed(name, version) do
     case PackageSite.versions() do
