@@ -3,6 +3,8 @@
 //                   showDebugger (the Elm debugger in place of the program)
 //   events out:     log (detail { label, body }), runtimeException (detail message),
 //                   canDebug (the program has a debugger; fires once per run)
+// `start` takes onStarting, called before each run, and onStarted, called once
+// the program is up. An endless loop in it freezes the page in between.
 //
 // The iframe gets `sandbox` without allow-same-origin, so user code runs in an
 // opaque origin and cannot reach the editor's storage or DOM. The document is
@@ -26,6 +28,10 @@ const embeddedApi = (start) => `(function (start) {
 
   window.addEventListener('error', function (e) {
     parent.postMessage({ tag: 'RuntimeException', message: e.message }, '*')
+  })
+
+  document.addEventListener('DOMContentLoaded', function () {
+    parent.postMessage({ tag: 'Started' }, '*')
   })
 
   // The debugger closes its popup when the page unloads. Here the popup is
@@ -220,7 +226,7 @@ const THEME_COLORS = [
   "text", "subtext1", "mauve", "lavender", "green", "peach",
 ];
 
-const start = (_app) =>
+const start = (_app, { onStarting, onStarted } = {}) =>
   customElements.define(
     "ellie-output",
     class extends HTMLElement {
@@ -315,6 +321,7 @@ const start = (_app) =>
         requestAnimationFrame(() => {
           this._scheduled = false;
           if (!this._frame || this._elmSource === null) return;
+          onStarting?.();
           this._frame.srcdoc = buildDocument(this._html, this._elmSource, {
             showDebugger: this._showDebugger,
             theme: this._theme(),
@@ -325,7 +332,9 @@ const start = (_app) =>
       _onMessage(event) {
         if (!this._frame || event.source !== this._frame.contentWindow) return;
         const { data } = event;
-        if (data.tag === "Log") {
+        if (data.tag === "Started") {
+          onStarted?.();
+        } else if (data.tag === "Log") {
           this.dispatchEvent(new CustomEvent("log", { detail: { label: data.label, body: data.body } }));
         } else if (data.tag === "RuntimeException") {
           this.dispatchEvent(new CustomEvent("runtimeException", { detail: data.message }));
