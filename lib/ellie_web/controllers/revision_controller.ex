@@ -5,6 +5,8 @@ defmodule EllieWeb.RevisionController do
 
   action_fallback EllieWeb.FallbackController
 
+  plug EllieWeb.SaveLimit when action == :create
+
   # API field → schema field. Absent fields keep the schema's defaults.
   @fields %{
     "title" => "title",
