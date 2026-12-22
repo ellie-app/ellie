@@ -9,5 +9,11 @@
     <link rel="stylesheet" href="/src/Ellie/Main.css" />
     <script type="module" src="/src/App/index.js"></script>
   </head>
-  <body></body>
+  <body>
+    <script>
+      // Safari starts the app without waiting for the stylesheet, and the panes
+      // are measured as it starts: https://bugs.webkit.org/show_bug.cgi?id=209261
+      // An inline script does wait, and the app only starts after it.
+    </script>
+  </body>
 </html>
