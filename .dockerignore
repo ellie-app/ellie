@@ -2,6 +2,7 @@
 *
 !config
 !lib
+!litestream.yml
 !mix.exs
 !mix.lock
 !priv

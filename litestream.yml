@@ -1,0 +1,18 @@
+# Litestream runs Ellie and copies its database to a bucket as it changes.
+# `fly storage create` makes the bucket, and sets BUCKET_NAME and its keys.
+exec: /app/bin/ellie start
+
+dbs:
+  - path: ${DATABASE_PATH}
+    replica:
+      type: s3
+      bucket: ${BUCKET_NAME}
+      path: ellie.db
+      endpoint: fly.storage.tigris.dev
+      region: auto
+
+# A full copy every week, each kept for two weeks, and every change in between.
+# So the database can be restored as it was at any time in the last week.
+snapshot:
+  interval: 168h
+  retention: 336h

@@ -25,6 +25,12 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates libncurses6 libstdc++6 openssl \
   && rm -rf /var/lib/apt/lists/*
 
+COPY --from=litestream/litestream:0.5.21 /usr/local/bin/litestream /usr/local/bin/
+COPY litestream.yml /etc/
+
 ENV LANG=C.UTF-8 PHX_SERVER=true
 COPY --from=build /app/_build/prod/rel/ellie /app
-CMD ["/app/bin/ellie", "start"]
+
+# litestream.yml says to start Ellie. On a new, empty volume the database comes
+# back from the bucket first.
+CMD litestream restore -if-db-not-exists -if-replica-exists "$DATABASE_PATH" && exec litestream replicate
