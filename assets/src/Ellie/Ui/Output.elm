@@ -1,84 +1,53 @@
-port module Ellie.Ui.Output exposing (Attribute, debug, elmSource, html, onCanDebug, onLog, onRuntimeException, reload, view)
+module Ellie.Ui.Output exposing (Config, Log, view)
 
-import Css exposing (..)
-import Css.Global
-import Html.Styled as Html exposing (Html)
-import Html.Styled.Attributes as Attributes exposing (css)
-import Html.Styled.Events as Events
+{-| The running program, in a sandboxed iframe (see Output.js). Programs
+compiled with `--debug` report `onCanDebug` once they start, unless they're
+static HTML; from then on `showDebugger` swaps the program for the Elm
+debugger.
+-}
+
+import Html exposing (Html)
+import Html.Attributes as Attributes
+import Html.Events as Events
 import Json.Decode as Decode
+import Json.Decode.Pipeline as Pipeline
 import Json.Encode as Encode
-import Pages.Editor.Types.Log as Log exposing (Log)
 
 
-port ellieUiOutputOut : Encode.Value -> Cmd msg
+{-| A `Debug.log` call from the running program.
+-}
+type alias Log =
+    { label : String
+    , body : String
+    }
 
 
-reload : Cmd msg
-reload =
-    Encode.object [ ( "tag", Encode.string "Reload" ) ]
-        |> ellieUiOutputOut
+type alias Config msg =
+    { html : String
+    , elmSource : Maybe String
+    , showDebugger : Bool
+    , onLog : Log -> msg
+    , onRuntimeException : String -> msg
+    , onCanDebug : msg
+    }
 
 
-type Attribute msg
-    = Attr (Html.Attribute msg)
-
-
-unAttr : Attribute msg -> Html.Attribute msg
-unAttr (Attr a) =
-    a
-
-
-elmSource : String -> Attribute msg
-elmSource value =
-    Attr <| Attributes.property "elmSource" <| Encode.string value
-
-
-html : String -> Attribute msg
-html value =
-    Attr <| Attributes.property "html" <| Encode.string value
-
-
-debug : Bool -> Attribute msg
-debug value =
-    Attr <| Attributes.property "debug" <| Encode.bool value
-
-
-onLog : (Log -> msg) -> Attribute msg
-onLog callback =
-    Attr <| Events.on "log" <| Decode.map callback <| Decode.field "detail" Log.decoder
-
-
-onCanDebug : (Bool -> msg) -> Attribute msg
-onCanDebug callback =
-    Attr <| Events.on "canDebug" <| Decode.map callback <| Decode.field "detail" Decode.bool
-
-
-view : List (Attribute msg) -> Html msg
-view attrs =
-    Html.node "ellie-ui-output"
-        (styles :: List.map unAttr attrs)
-        []
-
-
-onRuntimeException : (String -> msg) -> Attribute msg
-onRuntimeException callback =
-    Attr <| Events.on "runtimeException" <| Decode.map callback <| Decode.field "detail" Decode.string
-
-
-styles : Html.Attribute msg
-styles =
-    css
-        [ width (pct 100)
-        , height (pct 100)
-        , position relative
-        , backgroundColor (hex "#fff")
-        , display block
-        , Css.Global.children
-            [ Css.Global.selector "iframe"
-                [ width (pct 100)
-                , height (pct 100)
-                , border zero
-                , outline zero
-                ]
-            ]
+view : Config msg -> Html msg
+view config =
+    Html.node "ellie-output"
+        [ Attributes.class "block h-full w-full bg-white"
+        , Attributes.property "html" (Encode.string config.html)
+        , Attributes.property "elmSource" (Maybe.withDefault Encode.null (Maybe.map Encode.string config.elmSource))
+        , Attributes.property "showDebugger" (Encode.bool config.showDebugger)
+        , Events.on "canDebug" (Decode.succeed config.onCanDebug)
+        , Events.on "log"
+            (Decode.field "detail"
+                (Decode.succeed Log
+                    |> Pipeline.required "label" Decode.string
+                    |> Pipeline.required "body" Decode.string
+                )
+                |> Decode.map config.onLog
+            )
+        , Events.on "runtimeException" (Decode.map config.onRuntimeException (Decode.field "detail" Decode.string))
         ]
+        []

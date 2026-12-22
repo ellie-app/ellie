@@ -1,84 +1,230 @@
-code-editor {
+/* CodeMirror theme "catppuccin", following the Catppuccin style guide. It reads
+   the palette variables, so it switches flavor with the rest of the app. */
+
+ellie-code-editor .CodeMirror {
   width: 100%;
   height: 100%;
-  display: block;
-  position: relative;
-  z-index: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--editor-font-size, 14px);
 }
 
-code-editor .CodeMirror {
-  background-color: #292929 !important;
-  width: 100%;
-  height: 100%;
-  font-family: var(--theme-font-family-editor);
-  font-size: var(--editor-font-size);
+/* No rubber-banding at either end, and no passing the scroll on to the app.
+   While iOS bounces, scrollTop runs past its range and CodeMirror clamps it
+   back from its scroll handler, which fights the bounce and shudders. */
+ellie-code-editor .CodeMirror-scroll {
+  overscroll-behavior: none;
 }
 
-.CodeMirror-focused .CodeMirror-activeline-background,
-.CodeMirror-focused .CodeMirror-activeline-gutter {
-  background-color: #1b1b1b !important;
+/* iOS zooms into any focused text under 16px. */
+@media (max-width: 767px), (pointer: coarse) {
+  ellie-code-editor .CodeMirror {
+    font-size: max(16px, var(--editor-font-size, 14px));
+  }
 }
 
-.CodeMirror .CodeMirror-gutters {
-  background-color: #292929 !important;
+.cm-s-catppuccin.CodeMirror {
+  background-color: var(--catppuccin-color-base);
+  color: var(--catppuccin-color-text);
 }
 
-.CodeMirror .cm-keyword {
-  color: #ff6cc9 !important;
+.cm-s-catppuccin .CodeMirror-gutters {
+  background-color: var(--catppuccin-color-base);
+  border-right: 0;
 }
 
-.CodeMirror .cm-variable {
-  color: #82b1ff !important;
+.cm-s-catppuccin .CodeMirror-linenumber {
+  color: var(--catppuccin-color-overlay1);
 }
 
-.CodeMirror .cm-def {
-  color: #decb6b !important;
+.cm-s-catppuccin .CodeMirror-cursor {
+  border-left-color: var(--catppuccin-color-rosewater);
 }
 
-.CodeMirror .cm-variable-2,
-.CodeMirror .cm-qualifier {
+.cm-s-catppuccin.cm-fat-cursor .CodeMirror-cursor,
+.cm-s-catppuccin .cm-animate-fat-cursor {
+  background-color: var(--catppuccin-color-rosewater);
+}
+
+.cm-s-catppuccin .CodeMirror-activeline-background {
+  background-color: transparent;
+}
+
+.cm-s-catppuccin.CodeMirror-focused .CodeMirror-activeline-background {
+  background-color: color-mix(in srgb, var(--catppuccin-color-text) 6%, transparent);
+}
+
+.cm-s-catppuccin.CodeMirror-focused .CodeMirror-activeline-gutter .CodeMirror-linenumber {
+  color: var(--catppuccin-color-lavender);
+}
+
+.cm-s-catppuccin .CodeMirror-selected,
+.cm-s-catppuccin.CodeMirror-focused .CodeMirror-selected,
+.cm-s-catppuccin .CodeMirror-line::selection,
+.cm-s-catppuccin .CodeMirror-line > span::selection,
+.cm-s-catppuccin .CodeMirror-line > span > span::selection {
+  background-color: color-mix(in srgb, var(--catppuccin-color-overlay2) 25%, transparent);
+}
+
+.cm-s-catppuccin .CodeMirror-matchingbracket {
   color: inherit !important;
+  background-color: var(--catppuccin-color-surface1);
 }
 
-.CodeMirror .CodeMirror-linenumber {
-  color: #8d8d97 !important;
+/* Elm mode: symbols and operators come through as keywords, capitalised names
+   (types, constructors, modules) as variable-2, top-level names as def. */
+.cm-s-catppuccin .cm-keyword {
+  color: var(--catppuccin-color-mauve);
 }
+
+.cm-s-catppuccin .cm-variable-2,
+.cm-s-catppuccin .cm-type,
+.cm-s-catppuccin .cm-attribute,
+.cm-s-catppuccin .cm-qualifier {
+  color: var(--catppuccin-color-yellow);
+}
+
+.cm-s-catppuccin .cm-def,
+.cm-s-catppuccin .cm-tag,
+.cm-s-catppuccin .cm-property {
+  color: var(--catppuccin-color-blue);
+}
+
+.cm-s-catppuccin .cm-variable,
+.cm-s-catppuccin .cm-variable-3 {
+  color: var(--catppuccin-color-text);
+}
+
+.cm-s-catppuccin .cm-number,
+.cm-s-catppuccin .cm-atom {
+  color: var(--catppuccin-color-peach);
+}
+
+.cm-s-catppuccin .cm-string,
+.cm-s-catppuccin .cm-string-2 {
+  color: var(--catppuccin-color-green);
+}
+
+.cm-s-catppuccin .cm-builtin {
+  color: var(--catppuccin-color-red);
+}
+
+.cm-s-catppuccin .cm-operator {
+  color: var(--catppuccin-color-sky);
+}
+
+.cm-s-catppuccin .cm-comment {
+  color: var(--catppuccin-color-overlay2);
+  font-style: italic;
+}
+
+.cm-s-catppuccin .cm-bracket,
+.cm-s-catppuccin .cm-tag.cm-bracket,
+.cm-s-catppuccin .cm-meta {
+  color: var(--catppuccin-color-overlay2);
+}
+
+.cm-s-catppuccin .cm-error {
+  color: var(--catppuccin-color-red);
+}
+
+/* Lint addon */
 
 .CodeMirror-lint-tooltip {
-  background-color: #292929 !important;
-  color: #e9eded !important;
-  border: 0 !important;
+  background-color: var(--catppuccin-color-mantle) !important;
+  color: var(--catppuccin-color-text) !important;
+  border: 1px solid var(--catppuccin-color-surface0) !important;
   padding: 12px !important;
-  box-shadow: 0 2px 8px 2px rgba(0, 0, 0, 0.75);
-  border-radius: 3px !important;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+  border-radius: 6px !important;
   white-space: pre-line;
   max-width: 750px !important;
 }
 
-.CodeMirror-lint-marker-warning, .CodeMirror-lint-message-warning,
-.CodeMirror-lint-message-error, .CodeMirror-lint-message-warning {
+.CodeMirror-lint-message-error,
+.CodeMirror-lint-message-warning {
   background-image: none !important;
   padding: 0 !important;
 }
 
-.CodeMirror-lint-mark-error, .CodeMirror-lint-mark-warning {
+.CodeMirror-lint-mark-error,
+.CodeMirror-lint-mark-warning {
   background-image: none !important;
   border-bottom-style: dashed;
   border-bottom-width: 1px !important;
 }
 
 .CodeMirror-lint-mark-error {
-  border-bottom-color: #ec5f67;
+  border-bottom-color: var(--catppuccin-color-red);
 }
 
 .CodeMirror-lint-mark-warning {
-  border-bottom-color: #DECB6B;
+  border-bottom-color: var(--catppuccin-color-yellow);
 }
 
-.CodeMirror .cm-tag.cm-bracket {
-  color: #82b1ff;
+/* The hover card (CodeEditor/Hover.js): a doc comment, rendered. */
+.ellie-hover pre {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8125rem;
 }
 
-.CodeMirror .cm-attribute {
-  color: #decb6b;
+.ellie-hover-docs > * + * {
+  margin-top: 0.5rem;
+}
+
+.ellie-hover-docs pre {
+  overflow-x: auto;
+  border-radius: 0.375rem;
+  background-color: var(--catppuccin-color-base);
+  padding: 0.5rem 0.75rem;
+}
+
+.ellie-hover-docs code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8125rem;
+  color: var(--catppuccin-color-subtext1);
+}
+
+.ellie-hover-docs a {
+  color: var(--catppuccin-color-mauve);
+  text-decoration: underline;
+}
+
+.ellie-hover-docs ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+
+/* Completions (CodeEditor/Autocomplete.js), in show-hint's popup. */
+.CodeMirror-hints {
+  z-index: 50;
+  max-width: 32rem;
+  max-height: 16rem;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background-color: var(--catppuccin-color-mantle);
+  outline: 1px solid var(--catppuccin-color-surface1);
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8125rem;
+}
+
+.CodeMirror-hint {
+  display: flex;
+  gap: 1rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.25rem;
+  color: var(--catppuccin-color-text);
+}
+
+li.CodeMirror-hint-active {
+  background-color: var(--catppuccin-color-surface0);
+  color: var(--catppuccin-color-text);
+}
+
+.ellie-hint-detail {
+  overflow: hidden;
+  margin-left: auto;
+  color: var(--catppuccin-color-overlay1);
+  text-overflow: ellipsis;
 }

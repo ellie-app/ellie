@@ -1,66 +1,54 @@
-module Ellie.Ui.CopyText exposing (view)
+module Ellie.Ui.CopyText exposing (Config, view)
 
-import Css exposing (..)
 import Ellie.Ui.Icon as Icon
-import Ellie.Ui.Theme as Theme
-import Html.Styled as Html exposing (Attribute, Html)
-import Html.Styled.Attributes as Attributes exposing (css)
+import Html exposing (Html)
+import Html.Attributes as Attributes
+import Html.Events as Events
 
 
-view : String -> Html msg
-view contents =
-    Html.node "ellie-ui-copy-text"
-        [ css
-            [ backgroundColor Theme.primaryBackground
-            , displayFlex
-            , alignItems center
-            , justifyContent spaceBetween
-            , position relative
-            ]
-        ]
-        [ Html.node "ellie-ui-copy-text-content"
-            [ css
-                [ color Theme.secondaryForeground
-                , fontFamily monospace
-                , fontSize (px 14)
-                , width (pct 100)
-                , padding (px 12)
-                , property "word-break" "break-word"
-                ]
-            ]
-            [ Html.text contents
-            ]
-        , Html.node "ellie-ui-copy-text-note"
-            [ css
-                [ position absolute
-                , right (px 40)
-                , top (pct 50)
-                , transform <| translateY (pct -50)
-                , backgroundColor Theme.success
-                , color Theme.primaryForeground
-                , fontSize (px 12)
-                , textTransform uppercase
-                , padding (px 4)
-                , visibility hidden
-                , lineHeight (num 1)
-                ]
-            ]
-            []
+{-| `label` names the button, since a page can have several: "Copy the link".
+-}
+type alias Config msg =
+    { text : String
+    , label : String
+    , copied : Bool
+    , onCopy : msg
+    }
+
+
+{-| Text to paste elsewhere, with a button that copies it; just its icon where
+space is tight. Clicking the text selects all of it, for copying by hand.
+-}
+view : Config msg -> Html msg
+view config =
+    let
+        buttonLabel text =
+            Html.span [ Attributes.class "@max-sm:sr-only" ] [ Html.text text ]
+    in
+    Html.div [ Attributes.class "@container flex items-start gap-x-2 rounded-md bg-ctp-mantle p-1.5 pl-3 outline-1 -outline-offset-1 outline-ctp-surface1" ]
+        [ Html.code [ Attributes.class "min-w-0 flex-1 py-1 font-mono text-xs/5 wrap-anywhere text-ctp-subtext1 select-all" ]
+            [ Html.text config.text ]
         , Html.button
-            [ css
-                [ property "background" "none"
-                , border zero
-                , outline zero
-                , cursor pointer
-                , padding (px 12)
-                , height (px 38)
-                , width (px 38)
-                , color Theme.secondaryForeground
-                , hover [ color Theme.primaryForeground ]
-                , active [ transform <| scale 1.2 ]
-                , flexShrink zero
-                ]
+            [ Attributes.type_ "button"
+
+            -- Wide enough for "Copied", so the text doesn't wrap anew.
+            , Attributes.class "inline-flex shrink-0 @sm:min-w-18 items-center justify-center gap-x-1 rounded-md px-1.5 py-1.5 text-xs font-medium text-ctp-subtext0 hover:bg-ctp-surface0 hover:text-ctp-text focus-visible:outline-2 focus-visible:outline-ctp-mauve"
+            , Attributes.attribute "aria-label" config.label
+            , Events.onClick config.onCopy
             ]
-            [ Icon.view Icon.Copy
+            (if config.copied then
+                [ Icon.view [ Icon.class "size-4 shrink-0 text-ctp-green" ] Icon.check, buttonLabel "Copied" ]
+
+             else
+                [ Icon.view [ Icon.class "size-4 shrink-0" ] Icon.clipboardDocument, buttonLabel "Copy" ]
+            )
+        , Html.span [ Attributes.class "sr-only", Attributes.attribute "role" "status" ]
+            [ Html.text
+                (if config.copied then
+                    "Copied"
+
+                 else
+                    ""
+                )
             ]
         ]
