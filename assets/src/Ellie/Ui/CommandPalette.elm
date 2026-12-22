@@ -3,12 +3,12 @@ module Ellie.Ui.CommandPalette exposing
     , Config
     , itemId
     , listId
-    , matches
+    , search
     , view
     )
 
 {-| Every action in one searchable list, opened with ⌘K. Pages own the query
-and the selected index, and filter their commands with `matches`; the view
+and the selected index, and find their commands with `search`; the view
 shows the results grouped, with each command's shortcut.
 
 Inside `ellie-ui-modal` (Modal.js), so focus stays in the palette and Escape or
@@ -48,15 +48,23 @@ type alias Config msg =
     }
 
 
-{-| Every word of the query appears in the label, group or keywords.
+{-| The commands with every word of the query in their label, then those that
+need their group or keywords for it.
 -}
-matches : String -> Command msg -> Bool
-matches query command =
+search : String -> List (Command msg) -> List (Command msg)
+search query commands =
     let
-        haystack =
-            String.toLower (String.join " " (command.label :: command.group :: command.keywords))
+        words =
+            String.words (String.toLower query)
+
+        matches text =
+            List.all (\word -> String.contains word (String.toLower text)) words
+
+        ( byLabel, others ) =
+            List.partition (\command -> matches command.label) commands
     in
-    List.all (\word -> String.contains word haystack) (String.words (String.toLower query))
+    byLabel
+        ++ List.filter (\command -> matches (String.join " " (command.label :: command.group :: command.keywords))) others
 
 
 searchId : String
