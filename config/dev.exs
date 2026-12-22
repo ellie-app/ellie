@@ -1,53 +1,37 @@
-use Mix.Config
+import Config
+
+# Configure your database
+config :ellie, Ellie.Repo,
+  database: Path.expand("../ellie_dev.db", __DIR__),
+  pool_size: 5,
+  stacktrace: true,
+  show_sensitive_data_on_connection_error: true
 
 # For development, we disable any cache and enable
 # debugging and code reloading.
 #
 # The watchers configuration can be used to run external
-# watchers to your application. For example, we use it
-# with brunch.io to recompile .js and .css sources.
+# watchers to your application. For example, we can use it
+# to bundle .js and .css sources.
 config :ellie, EllieWeb.Endpoint,
-  http: [port: 4000],
-  url: [port: 4000],
-  static_url: [scheme: "http", host: "localhost", port: 8080],
-  debug_errors: true,
-  code_reloader: true,
+  # Binding to loopback ipv4 address prevents access from other machines.
+  # Change to `ip: {0, 0, 0, 0}` to allow access from other machines.
+  http: [ip: {127, 0, 0, 1}],
   check_origin: false,
+  code_reloader: true,
+  debug_errors: true,
+  secret_key_base: "zgFFLZkRIvaqa89vv8UQ3z/8fSQC5Ye3a4GNTAJD0Zt2aJXfZZU7KRfG4Phfn/vT",
+  # Vite serves the app on :8080 and proxies /api here (assets/vite.config.js).
   watchers: [
-    npm: [
-      "run",
-      "graphql",
-      cd: Path.expand("../assets", __DIR__)
-    ],
-    npm: [
-      "start",
-      cd: Path.expand("../assets", __DIR__)
-    ]
-  ]
-
-# Watch static and templates for browser reloading.
-config :ellie, EllieWeb.Endpoint,
-  live_reload: [
-    patterns: [
-      ~r{priv/static/.*(js|css|png|jpeg|jpg|gif|svg)$},
-      ~r{lib/ellie_web/views/.*(ex)$},
-      ~r{lib/ellie_web/templates/.*(eex)$}
-    ]
+    {Path.expand("../assets/dev-server.sh", __DIR__), [cd: Path.expand("../assets", __DIR__)]}
   ]
 
 # Do not include metadata nor timestamps in development logs
-config :logger, :console, format: "[$level] $message\n"
+config :logger, :default_formatter, format: "[$level] $message\n"
 
 # Set a higher stacktrace during development. Avoid configuring such
 # in production as building large stacktraces may be expensive.
 config :phoenix, :stacktrace_depth, 20
 
-# Configure your database
-config :ellie, Ellie.Repo,
-  adapter: Ecto.Adapters.Postgres,
-  username: "postgres",
-  password: "postgres",
-  database: "ellie",
-  hostname: "localhost",
-  port: 5432,
-  pool_size: 10
+# Initialize plugs at runtime for faster development compilation
+config :phoenix, :plug_init_mode, :runtime

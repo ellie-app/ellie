@@ -1,59 +1,97 @@
 defmodule EllieWeb.OembedController do
+  @moduledoc """
+  [oEmbed](https://oembed.com): sites like Discourse turn a pasted revision
+  link into an embedded Ellie by asking `/oembed?url=<link>`. The editor page
+  points here with a `<link rel="alternate" type="application/json+oembed">`
+  (see `discovery_href/1`).
+
+  Old Ellie took `width` and `height`; the spec's `maxwidth` and `maxheight`
+  cap them.
+  """
   use EllieWeb, :controller
-  alias Ellie.Types.PrettyId
-  alias Ellie.Domain.Api
 
-  def oembed(conn, %{"url" => url} = params) do
-    parsed = URI.parse(url)
-    current = URI.parse(current_url(conn))
+  alias Ellie.Revisions
+  alias Ellie.Revisions.Id
 
-    if parsed.authority != current.authority do
-      conn
-      |> send_resp(404, "")
-      |> halt()
+  @width 800
+  @height 400
+
+  def show(conn, %{"format" => format}) when format != "json" do
+    send_resp(conn, :not_implemented, "")
+  end
+
+  def show(conn, %{"url" => url} = params) when is_binary(url) do
+    with {:ok, id} <- revision_id(url),
+         title when is_binary(title) <- Revisions.get_title(id) do
+      width = size(params, "width", "maxwidth", @width)
+      height = size(params, "height", "maxheight", @height)
+
+      json(conn, %{
+        version: "1.0",
+        type: "rich",
+        provider_name: "Ellie",
+        provider_url: EllieWeb.Endpoint.url(),
+        title: display_title(title),
+        width: width,
+        height: height,
+        html:
+          ~s(<iframe src="#{EllieWeb.Endpoint.url()}/embed/#{id}" width="#{width}" height="#{height}" frameborder="0" allowtransparency="true"></iframe>)
+      })
     else
-      case String.split(String.trim(parsed.path, "/"), "/") do
-        [project_id_string, revision_number_string] ->
-          for_legacy_url(conn, project_id_string, revision_number_string, params)
-
-        [id_string] ->
-          for_current_url(conn, id_string, params)
-
-        _ ->
-          conn
-          |> send_resp(404, "")
-          |> halt()
-      end
+      _ -> send_resp(conn, :not_found, "")
     end
   end
 
-  defp for_legacy_url(conn, project_id_string, revision_number_string, params) do
-    with {revision_number, _str} <- Integer.parse(revision_number_string),
-         {:ok, project_id} <- PrettyId.cast(project_id_string),
-         revision when not is_nil(revision) <- Api.retrieve_revision(project_id, revision_number) do
-      render(conn, "index.json",
-        revision: revision,
-        width: Map.get(params, "width", 800),
-        height: Map.get(params, "height", 400)
-      )
-    else
-      _ ->
-        conn
-        |> send_resp(404, "")
-        |> halt()
+  def show(conn, _params), do: send_resp(conn, :bad_request, "")
+
+  @doc "Where a client asks for the embed of the revision `id`."
+  def discovery_href(id) do
+    EllieWeb.Endpoint.url() <>
+      "/oembed?" <> URI.encode_query(url: EllieWeb.Endpoint.url() <> "/" <> id)
+  end
+
+  @doc "How a revision's title reads outside the editor."
+  def display_title(title) do
+    case String.trim(title) do
+      "" -> "Untitled"
+      trimmed -> trimmed
     end
   end
 
-  defp for_current_url(conn, id_string, params) do
-    with {:ok, id} <- PrettyId.cast(id_string),
-         revision when not is_nil(revision) <- Api.retrieve_revision(id) do
-      render(conn, "index.json",
-        revision: revision,
-        width: Map.get(params, "width", 800),
-        height: Map.get(params, "height", 400)
-      )
+  # A link to a revision on this site, as the editor (`/<id>`) or the embed
+  # (`/embed/<id>`).
+  defp revision_id(url) do
+    uri = URI.parse(url)
+    segments = String.split(String.trim(uri.path || "", "/"), "/")
+
+    with true <- uri.host == URI.parse(EllieWeb.Endpoint.url()).host,
+         {:ok, id} <- id_segment(segments),
+         true <- Id.valid?(id) do
+      {:ok, id}
     else
-      _ -> send_resp(conn, 404, "")
+      _ -> :error
     end
   end
+
+  defp id_segment([id]), do: {:ok, id}
+  defp id_segment(["embed", id]), do: {:ok, id}
+  defp id_segment(_), do: :error
+
+  defp size(params, key, max_key, default) do
+    value = positive(params[key]) || default
+
+    case positive(params[max_key]) do
+      nil -> value
+      max -> min(value, max)
+    end
+  end
+
+  defp positive(value) when is_binary(value) do
+    case Integer.parse(value) do
+      {n, ""} when n > 0 -> n
+      _ -> nil
+    end
+  end
+
+  defp positive(_), do: nil
 end
