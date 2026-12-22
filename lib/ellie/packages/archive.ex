@@ -17,9 +17,10 @@ defmodule Ellie.Packages.Archive do
 
       [u32 LE manifest length][manifest JSON: [{ path, size }]][bytes...]
   """
-  @spec pack(binary()) :: binary()
-  def pack(zip) do
-    {:ok, files} = :zip.unzip(zip, [:memory, file_filter: &packed?(elem(&1, 1))])
+  @spec pack([{String.t(), binary()}]) :: binary()
+  def pack(files) do
+    manifest =
+      Jason.encode!(for {path, bytes} <- files, do: %{path: path, size: byte_size(bytes)})
 
     :zlib.gzip([
       <<byte_size(manifest)::little-32>>,
