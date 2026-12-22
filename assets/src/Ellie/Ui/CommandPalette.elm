@@ -11,19 +11,19 @@ module Ellie.Ui.CommandPalette exposing
 {-| Every action in one searchable list, opened with ⌘K. Pages have the
 commands and run them; the palette finds and selects them.
 
-Inside `ellie-ui-modal` (Modal.js), so focus stays in the palette and Escape or
-a click on the backdrop closes it.
+In a `Modal.viewFrame`, so focus stays in the palette and Escape or a click on
+the backdrop closes it.
 
 -}
 
 import Browser.Dom as Dom
 import Ellie.Ui.Icon as Icon exposing (Icon)
+import Ellie.Ui.Modal as Modal
 import Ellie.Ui.Shortcuts as Shortcuts exposing (Platform, Shortcut)
 import Html exposing (Html)
 import Html.Attributes as Attributes
 import Html.Events as Events
 import Json.Decode as Decode
-import Json.Encode as Encode
 import Task
 
 
@@ -176,32 +176,21 @@ view config (State state) =
         results =
             search state.query config.commands
     in
-    Html.node "ellie-ui-modal"
-        [ Attributes.class "fixed inset-0 z-30"
-        , Attributes.attribute "role" "dialog"
-        , Attributes.attribute "aria-modal" "true"
-        , Attributes.attribute "aria-label" "Command palette"
-        , Attributes.property "initialFocus" (Encode.string ("#" ++ searchId))
-        , Events.on "close-modal" (Decode.succeed config.onClose)
-        ]
-        [ Html.div
-            [ Attributes.class "fixed inset-0 animate-fade-in bg-ctp-crust/60 backdrop-blur-sm"
-            , Attributes.attribute "aria-hidden" "true"
-            , Attributes.attribute "data-overlay" ""
-            ]
-            []
-        , Html.div [ Attributes.class "pointer-events-none fixed inset-0 overflow-y-auto p-4 sm:p-6 md:p-20" ]
-            [ Html.div [ Attributes.class "pointer-events-auto mx-auto max-w-xl animate-fade-up overflow-hidden rounded-xl bg-ctp-mantle shadow-2xl outline outline-ctp-surface0" ]
-                [ viewSearch config results state
-                , if List.isEmpty results then
-                    viewNoResults state.query
+    Modal.viewFrame
+        { name = "Command palette"
+        , initialFocusId = Just searchId
+        , onClose = Just config.onClose
+        }
+        [ Attributes.class "pointer-events-none fixed inset-0 overflow-y-auto p-4 sm:p-6 md:p-20" ]
+        [ Html.div [ Attributes.class "pointer-events-auto mx-auto max-w-xl animate-fade-up overflow-hidden rounded-xl bg-ctp-mantle shadow-2xl outline outline-ctp-surface0" ]
+            [ viewSearch config results state
+            , if List.isEmpty results then
+                viewNoResults state.query
 
-                  else
-                    viewResults config results state.selected
-                , viewFooter config.platform
-                ]
+              else
+                viewResults config results state.selected
+            , viewFooter config.platform
             ]
-        , Html.node "style" [] [ Html.text "body { overflow: hidden; }" ]
         ]
 
 
