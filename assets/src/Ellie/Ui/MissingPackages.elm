@@ -1,8 +1,7 @@
 module Ellie.Ui.MissingPackages exposing (Config, view)
 
-import Dict
 import Ellie.Compiler as Compiler
-import Ellie.Package as Package exposing (Package)
+import Ellie.Package exposing (Package)
 import Ellie.Ui.Button as Button
 import Ellie.Ui.Icon as Icon
 import Html exposing (Html)
@@ -101,26 +100,4 @@ find { elm, packages, available } =
                     used ->
                         Just ( package, used )
         )
-        (newest available)
-
-
-{-| One entry per package, at its newest version, sorted by name.
--}
-newest : List Compiler.Available -> List Compiler.Available
-newest available =
-    List.foldl
-        (\entry kept ->
-            case Dict.get entry.package.name kept of
-                Just other ->
-                    if Package.isNewer entry.package.version other.package.version then
-                        Dict.insert entry.package.name entry kept
-
-                    else
-                        kept
-
-                Nothing ->
-                    Dict.insert entry.package.name entry kept
-        )
-        Dict.empty
         available
-        |> Dict.values

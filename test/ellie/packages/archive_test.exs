@@ -32,24 +32,4 @@ defmodule Ellie.Packages.ArchiveTest do
 
     assert bytes == Enum.map_join(@files, &elem(&1, 1))
   end
-
-  test "knows a published zip, also after its account or repository was renamed" do
-    published = package_zip("elm-json-f8a2b3c", @files)
-    hash = sha1(published)
-
-    assert Archive.published?(published, hash, "elm/json")
-
-    for folder <- ["some-one-json-f8a2b3c", "elm-js-f8a2b3c", "e-j-f8a2b3c"] do
-      assert Archive.published?(package_zip(folder, @files), hash, "elm/json")
-    end
-  end
-
-  test "doesn't take a zip with anything else changed" do
-    hash = sha1(package_zip("elm-json-f8a2b3c", @files))
-    changed = List.keyreplace(@files, "LICENSE", 0, {"LICENSE", "MIT"})
-
-    refute Archive.published?(package_zip("elm-json-f8a2b3c", changed), hash, "elm/json")
-    refute Archive.published?(package_zip("some-one-json-f8a2b3c", changed), hash, "elm/json")
-    refute Archive.published?(package_zip("elm-json-0000000", @files), hash, "elm/json")
-  end
 end

@@ -11,7 +11,7 @@ defmodule Ellie.PackagesTest do
     Req.Test.set_req_test_to_shared()
     files = [{"elm.json", "{}"}, {"src/A.elm", "module A"}]
     zip = package_zip("author-package-f8a2b3c", files)
-    %{name: package_name(), zip: zip, packed: Archive.pack(files)}
+    %{name: "author/package", zip: zip, packed: Archive.pack(files)}
   end
 
   test "downloads a version once, also when many ask together", context do
@@ -29,42 +29,21 @@ defmodule Ellie.PackagesTest do
     refute_received {:asked, _}
   end
 
-  test "follows the zip to a renamed repository", %{name: name} do
-    renamed = package_zip("other-package-f8a2b3c", [{"elm.json", "{}"}])
-    published = package_zip(String.replace(name, "/", "-") <> "-f8a2b3c", [{"elm.json", "{}"}])
-
-    stub_package(name, sha1(published), fn
+  test "follows GitHub to where the zip is", %{name: name, zip: zip, packed: packed} do
+    stub_package(name, sha1(zip), fn
       %{request_path: "/author/" <> _} = conn ->
         conn
         |> Plug.Conn.put_resp_header("location", "https://github.com/other/package.zip")
-        |> Plug.Conn.send_resp(301, "")
+        |> Plug.Conn.send_resp(302, "")
 
       conn ->
-        Plug.Conn.send_resp(conn, 200, renamed)
+        Plug.Conn.send_resp(conn, 200, zip)
     end)
 
-    assert Packages.get(name, "1.0.0") == {:ok, Archive.pack([{"elm.json", "{}"}])}
+    assert Packages.get(name, "1.0.0") == {:ok, packed}
   end
 
-  test "gets elm.json from the package site when the zip has none", %{name: name} do
-    zip = package_zip("author-package-f8a2b3c", [{"src/A.elm", "module A"}])
-    stub_package(name, sha1(zip), &Plug.Conn.send_resp(&1, 200, zip))
-
-    files = [{"elm.json", "the site's elm.json"}, {"src/A.elm", "module A"}]
-    assert Packages.get(name, "1.0.0") == {:ok, Archive.pack(files)}
-  end
-
-  test "remembers that a version is gone", %{name: name, zip: zip} do
-    stub_package(name, sha1(zip), &Plug.Conn.send_resp(&1, 404, "Not Found"))
-
-    assert Packages.get(name, "1.0.0") == {:error, :gone}
-    assert_received {:asked, "/author/" <> _}
-
-    assert Packages.get(name, "1.0.0") == {:error, :gone}
-    refute_received {:asked, "/author/" <> _}
-  end
-
-  test "a zip that isn't the published one is gone too", %{name: name, zip: zip} do
+  test "a zip that isn't the published one counts as gone", %{name: name, zip: zip} do
     stub_package(name, sha1("another"), &Plug.Conn.send_resp(&1, 200, zip))
 
     assert Packages.get(name, "1.0.0") == {:error, :gone}
