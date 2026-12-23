@@ -49,7 +49,7 @@ defmodule EllieWeb.PackageControllerTest do
     end
 
     test "serves the package's files gzipped, cacheable forever", %{conn: conn, zip: zip} do
-      name = package_name()
+      name = "author/package"
       stub_package(name, sha1(zip), &Plug.Conn.send_resp(&1, 200, zip))
 
       conn = get(conn, "/api/packages/#{name}/1.0.0")
@@ -61,7 +61,7 @@ defmodule EllieWeb.PackageControllerTest do
     end
 
     test "tells apart what was never there, what's gone, and what failed", %{conn: conn} do
-      name = package_name()
+      name = "author/package"
       stub_package(name, sha1(""), &Plug.Conn.send_resp(&1, 503, ""))
       failed = get(conn, "/api/packages/#{name}/1.0.0")
       assert json_response(failed, 502)["errors"]["detail"]

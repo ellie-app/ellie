@@ -6,16 +6,11 @@ defmodule Ellie.Packages.Downloader do
   Several of these run side by side, and requests for the same version always
   go to the same one. That limits how much is downloaded at once, and a version
   many people ask for together is downloaded once.
-
-  A version that can't be had is remembered for an hour, so asking for it again
-  and again doesn't reach GitHub. It may come back after that.
   """
   use GenServer
 
   alias Ellie.{Packages, PackageSite}
   alias Ellie.Packages.Archive
-
-  @forget_after :timer.hours(1)
 
   def child_spec(_opts) do
     PartitionSupervisor.child_spec(
@@ -36,51 +31,27 @@ defmodule Ellie.Packages.Downloader do
   end
 
   @impl true
-  def init(nil), do: {:ok, %{}}
+  def init(nil), do: {:ok, nil}
 
   @impl true
-  def handle_call({name, version} = package, _from, missing) do
-    now = System.monotonic_time(:millisecond)
-
-    case missing do
-      %{^package => {reason, since}} when now - since < @forget_after ->
-        {:reply, {:error, reason}, missing}
-
-      _ ->
-        case Packages.stored(name, version) || download(name, version) do
-          {:error, :unavailable} = error ->
-            {:reply, error, missing}
-
-          {:error, reason} = error ->
-            {:reply, error, Map.put(missing, package, {reason, now})}
-
-          packed ->
-            {:reply, {:ok, packed}, missing}
-        end
+  def handle_call({name, version}, _from, nil) do
+    case Packages.stored(name, version) || download(name, version) do
+      {:error, _} = error -> {:reply, error, nil}
+      packed -> {:reply, {:ok, packed}, nil}
     end
   end
 
   defp download(name, version) do
     with :ok <- listed(name, version),
          {:ok, zip, hash} <- PackageSite.zip(name, version),
-         true <- Archive.published?(zip, hash, name) || {:error, :gone},
-         {:ok, files} <- with_elm_json(Archive.files(zip), name, version) do
-      packed = Archive.pack(files)
+         true <- sha1(zip) == hash || {:error, :gone} do
+      packed = zip |> Archive.files() |> Archive.pack()
       :ok = Packages.store(name, version, packed)
       packed
     end
   end
 
-  # Elm reads it from package.elm-lang.org before it downloads the zip, so it
-  # doesn't notice that a few zips have none, like 1602/json-schema 4.1.1's.
-  defp with_elm_json(files, name, version) do
-    if List.keymember?(files, "elm.json", 0) do
-      {:ok, files}
-    else
-      with {:ok, elm_json} <- PackageSite.elm_json(name, version),
-           do: {:ok, [{"elm.json", elm_json} | files]}
-    end
-  end
+  defp sha1(data), do: :crypto.hash(:sha, data) |> Base.encode16(case: :lower)
 
   # Keeps made-up names from reaching package.elm-lang.org.
   defp listed(name, version) do
