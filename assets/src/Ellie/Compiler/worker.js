@@ -6,22 +6,27 @@
 //   /elm-stuff/...             written by elm
 //   /elm-home/0.19.3/packages  registry.dat, package sources, artifacts.dat
 //
-// elm.json lists the project's direct packages and, as indirect ones, what
-// they depend on, resolved from the packages in home.bin. Those are often newer
-// than the ones a project was saved with, and then it gets the newer ones, as
-// it always has in Ellie. Elm can't download packages here yet, so a project
-// needing any other package gets an error report naming them instead of a
-// compile.
+// The packages in home.bin are there from the start, compiled. The others a
+// project needs come from Ellie's server as source, and elm compiles them along
+// with the project. elm itself is offline: what elm.json lists is in place
+// before it starts. resolve.js picks the versions.
 //
 // Messages in:  { source, path, packages: [{ name, version }] }
 //               path is the file elm wants the source in, for its module name
 // Messages out: { tag: "Ready", packages }       once loaded: home.bin's packages,
 //                                               [{ name, version, modules }]
+//             | { tag: "Downloading" }          the compile waits for packages
 //             | { tag: "Project", elmJson }     the elm.json a compile uses
 //             | { tag: "Compiled", js, ms }
 //             | { tag: "Failed", report }       report = elm's --report=json
 //             | { tag: "Crashed", message }
 import { ConsoleStdout, Directory, File, OpenFile, PreopenDirectory, WASI } from "@bjorn3/browser_wasi_shim";
+import { applicationElmJson, conflicts, resolve } from "./resolve.js";
+
+const PACKAGES = "elm-home/0.19.3/packages";
+
+// The server gives up on GitHub after 30 seconds.
+const DOWNLOAD_LIMIT_MS = 60_000;
 
 // browser_wasi_shim reports mtime 0 for every file, and writes timestamps at
 // the wrong offsets (38/46/52 instead of 40/48/56). Elm only recompiles a
@@ -51,173 +56,226 @@ class TimedFile extends File {
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const ready = init();
+const root = new Directory(new Map());
 
-self.onmessage = async ({ data: { source, path, packages } }) => {
+// The elm.json of every package in elm's home, or on its way there, as a
+// promise by "name version". Null for one this compile found it can't have:
+// `unavailable` has the server's reason, 404 or 410.
+const elmJsons = new Map();
+const unavailable = new Map();
+let published = null;
+
+// Packages can download while elm.wasm still does.
+const elm = WebAssembly.compileStreaming(fetch(new URL("../../../compiler/elm.wasm", import.meta.url)));
+const shipped = loadShipped();
+
+// One compile at a time, in the order they were asked for, even when one has to
+// wait for packages.
+let compiling = Promise.resolve();
+let downloading = false;
+self.onmessage = ({ data }) => (compiling = compiling.then(() => run(data)));
+
+async function run({ source, path, packages }) {
+  downloading = false;
+  for (const id of unavailable.keys()) elmJsons.delete(id);
+  unavailable.clear();
   try {
-    const { module, root, home } = await ready;
-    const project = elmJson(home, packages);
-    if (project.json) self.postMessage({ tag: "Project", elmJson: project.json });
-    self.postMessage(
-      project.missing ? missingReport(project.missing) : compile(module, root, project.json, path, source),
-    );
+    // Every Elm 0.18 project has this package. Elm 0.19 has elm/core instead.
+    if (packages.some(({ name }) => name === "elm-lang/core")) return self.postMessage(elm018Report());
+    const sources = { shipped: await shipped, published: allVersions, elmJsonOf };
+    const versions = await resolve(packages, sources);
+    if (!versions) return self.postMessage(await unresolvedReport(packages, sources));
+    const elmJson = applicationElmJson(packages, versions);
+    const module = await elm;
+    self.postMessage({ tag: "Project", elmJson });
+    self.postMessage(compile(module, elmJson, versions, path, source));
   } catch (error) {
-    self.postMessage({ tag: "Crashed", message: String(error?.stack ?? error) });
-  }
-};
-
-async function init() {
-  const [module, bundle] = await Promise.all([
-    WebAssembly.compileStreaming(fetch(new URL("../../../compiler/elm.wasm", import.meta.url))),
-    fetch(new URL("../../../compiler/home.bin", import.meta.url)).then((response) => response.arrayBuffer()),
-  ]);
-  const home = new Directory(new Map());
-  for (const [path, bytes] of unbundle(new Uint8Array(bundle))) put(home, path, new File(bytes));
-  const root = new Directory(new Map([["elm-home", home]]));
-  const packages = [...home.contents.get("0.19.3").contents.get("packages").contents]
-    .filter(([, author]) => author instanceof Directory)
-    .flatMap(([author, projects]) =>
-      [...projects.contents].flatMap(([project, versions]) =>
-        [...versions.contents.keys()].map((version) => {
-          const name = `${author}/${project}`;
-          // exposed-modules is a list, or lists grouped under headings.
-          const exposed = readElmJson(home, name, version)["exposed-modules"];
-          return { name, version, modules: Array.isArray(exposed) ? exposed : Object.values(exposed).flat() };
-        }),
-      ),
+    self.postMessage(
+      error instanceof DownloadError
+        ? downloadReport(error.message)
+        : { tag: "Crashed", message: String(error?.stack ?? error) },
     );
-  self.postMessage({ tag: "Ready", packages });
-  return { module, root, home };
-}
-
-// The installed versions of a package in home.bin.
-function versionsOf(home, name) {
-  const [author, project] = name.split("/");
-  const versions = home.contents.get("0.19.3").contents.get("packages").contents.get(author)?.contents.get(project);
-  return versions ? [...versions.contents.keys()] : [];
-}
-
-function readElmJson(home, name, version) {
-  const [author, project] = name.split("/");
-  const file = home.contents
-    .get("0.19.3")
-    .contents.get("packages")
-    .contents.get(author)
-    .contents.get(project)
-    .contents.get(version)
-    .contents.get("elm.json");
-  return JSON.parse(decoder.decode(file.data));
-}
-
-// "1.0.0 <= v < 2.0.0"
-function satisfies(version, constraint) {
-  const [, low, lowOp, highOp, high] = constraint.match(/^(\S+) (<=?) v (<=?) (\S+)$/) ?? [];
-  if (!low) return false;
-  const lowOk = lowOp === "<" ? compareVersions(low, version) < 0 : compareVersions(low, version) <= 0;
-  const highOk = highOp === "<" ? compareVersions(version, high) < 0 : compareVersions(version, high) <= 0;
-  return lowOk && highOk;
-}
-
-function compareVersions(a, b) {
-  const [x, y] = [a, b].map((v) => v.split(".").map(Number));
-  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
-}
-
-// The version to use for one a project asks for: the same, or the next one up.
-function availableVersion(home, name, version) {
-  return versionsOf(home, name)
-    .sort(compareVersions)
-    .find((candidate) => compareVersions(candidate, version) >= 0);
-}
-
-// Direct packages as given, or newer; indirect ones are every package they
-// need, transitively, at the home.bin version their constraints allow.
-function elmJson(home, packages) {
-  const direct = new Map(packages.map(({ name, version }) => [name, availableVersion(home, name, version)]));
-  const missing = packages.filter(({ name }) => !direct.get(name));
-  if (missing.length) return { missing };
-
-  const indirect = new Map();
-  // Every application needs elm/json (for flags and ports), even when none of
-  // its packages do.
-  const required = { "elm/json": "1.0.0 <= v < 2.0.0" };
-  const queue = [["", required], ...[...direct].map(([name, version]) => [name, readElmJson(home, name, version).dependencies])];
-  while (queue.length) {
-    const [, dependencies] = queue.shift();
-    for (const [dependency, constraint] of Object.entries(dependencies)) {
-      if (direct.has(dependency) || indirect.has(dependency)) continue;
-      const found = versionsOf(home, dependency).find((candidate) => satisfies(candidate, constraint));
-      if (!found) return { missing: [{ name: dependency, version: constraint }] };
-      indirect.set(dependency, found);
-      queue.push([dependency, readElmJson(home, dependency, found).dependencies]);
-    }
   }
-  const sorted = (map) => Object.fromEntries([...map].sort(([a], [b]) => a.localeCompare(b)));
-  return {
-    json: JSON.stringify({
-      type: "application",
-      "source-directories": ["src"],
-      "elm-version": "0.19.3",
-      dependencies: { direct: sorted(direct), indirect: sorted(indirect) },
-      "test-dependencies": { direct: {}, indirect: {} },
-    }),
-  };
 }
+
+// PACKAGES
+
+// Puts home.bin's packages in place, and answers with their versions by name.
+async function loadShipped() {
+  const response = await fetch(new URL("../../../compiler/home.bin", import.meta.url));
+  const found = unpack(new Uint8Array(await response.arrayBuffer()), "elm-home");
+  for (const elmJson of found) elmJsons.set(`${elmJson.name} ${elmJson.version}`, Promise.resolve(elmJson));
+  self.postMessage({
+    tag: "Ready",
+    packages: found.map(({ name, version, "exposed-modules": exposed }) => ({
+      name,
+      version,
+      // A list, or lists grouped under headings.
+      modules: Array.isArray(exposed) ? exposed : Object.values(exposed).flat(),
+    })),
+  });
+  return new Map(found.map(({ name, version }) => [name, version]));
+}
+
+// A package's elm.json, with the package in place by then.
+function elmJsonOf(name, version) {
+  const id = `${name} ${version}`;
+  if (!elmJsons.has(id)) {
+    const elmJson = download(`${name}/${version}`, id).then(({ status, bytes }) => {
+      if (status === 200) return unpack(bytes, `${PACKAGES}/${name}/${version}`)[0];
+      unavailable.set(id, status);
+      return null;
+    });
+    elmJsons.set(id, elmJson);
+    // The next compile may have more luck.
+    elmJson.catch(() => elmJsons.delete(id));
+  }
+  return elmJsons.get(id);
+}
+
+// Every version of every package there is.
+function allVersions() {
+  if (!published) {
+    published = download("versions", "the list of packages").then(({ bytes }) => JSON.parse(decoder.decode(bytes)));
+    published.catch(() => (published = null));
+  }
+  return published;
+}
+
+class DownloadError extends Error {}
+
+async function download(path, what) {
+  if (!downloading) self.postMessage({ tag: "Downloading" });
+  downloading = true;
+  try {
+    const response = await fetch(`/api/packages/${path}`, { signal: AbortSignal.timeout(DOWNLOAD_LIMIT_MS) });
+    if ([200, 404, 410].includes(response.status)) {
+      return { status: response.status, bytes: new Uint8Array(await response.arrayBuffer()) };
+    }
+  } catch {
+    // Offline, or it took too long.
+  }
+  throw new DownloadError(what);
+}
+
+// Puts a bundle's files in a directory, and returns the elm.json files among
+// them. home.bin and a package from the server are both
+//   [u32 LE manifest length][manifest JSON: [{ path, size }]][bytes...]
+function unpack(bundle, directory) {
+  const found = [];
+  let offset = 4 + new DataView(bundle.buffer).getUint32(0, true);
+  for (const { path, size } of JSON.parse(decoder.decode(bundle.subarray(4, offset)))) {
+    const bytes = bundle.slice(offset, offset + size);
+    offset += size;
+    put(`${directory}/${path}`, new File(bytes));
+    if (path.split("/").pop() === "elm.json") found.push(JSON.parse(decoder.decode(bytes)));
+  }
+  return found;
+}
+
+// registry.dat, the packages elm knows of, as its Deps/Registry.hs writes them.
+// It only has to know the project's.
+function registry(versions) {
+  const u16 = (n) => [n & 255, n >> 8];
+  const u32 = (n) => [...u16(n & 0xffff), ...u16(n >>> 16)];
+  const string = (text) => [text.length, ...encoder.encode(text)];
+  const entries = [...versions]
+    .map(([name, version]) => [...name.split("/"), version])
+    .sort(([a, b], [c, d]) => (a === c ? (b < d ? -1 : 1) : a < c ? -1 : 1));
+  return new Uint8Array([
+    ...u32(entries.length), // of all versions, in 8 bytes
+    ...u32(0),
+    ...u32(entries.length), // of packages
+    ...entries.flatMap(([author, project, version]) => [
+      ...string(author),
+      ...string(project),
+      255, // 2 bytes for each of the version's numbers
+      ...version.split(".").flatMap((number) => u16(Number(number))),
+      ...u32(0), // of other versions
+    ]),
+  ]);
+}
+
+// REPORTS
 
 // Shaped like elm's own --report=json for a general error.
 const failed = (title, message) => ({ tag: "Failed", report: { type: "error", path: "elm.json", title, message } });
 
-function missingReport(missing) {
-  // Every Elm 0.18 project has this package. Elm 0.19 has elm/core instead.
-  if (missing.some(({ name }) => name === "elm-lang/core")) {
-    return failed("ELM 0.18", [
-      "This project was written for Elm 0.18, which Ellie can't run anymore. Its code is still here to read and copy.",
-    ]);
-  }
-  const list = missing.map(({ name, version }) => `    ${name} ${version}`).join("\n");
-  return failed("PACKAGES NOT DOWNLOADED", [
-    "This project needs packages that Ellie can't download yet:\n\n",
-    { bold: false, underline: false, color: "yellow", string: list },
-    "\n\nFor now only the packages Ellie ships with compile. Remove these, or pick a version Ellie has.",
+const list = (lines) => ({
+  bold: false,
+  underline: false,
+  color: "yellow",
+  string: lines.map((line) => line && `    ${line}`).join("\n"),
+});
+
+function elm018Report() {
+  return failed("ELM 0.18", [
+    "This project was written for Elm 0.18, which Ellie can't run anymore. Its code is still here to read and copy.",
   ]);
 }
 
-// home.bin: [u32 LE manifest length][manifest JSON: [{ path, size }]][bytes...]
-function* unbundle(bundle) {
-  const length = new DataView(bundle.buffer).getUint32(0, true);
-  let offset = 4 + length;
-  for (const { path, size } of JSON.parse(decoder.decode(bundle.subarray(4, offset)))) {
-    yield [path, bundle.slice(offset, offset + size)];
-    offset += size;
-  }
+function downloadReport(what) {
+  return failed("PACKAGES NOT DOWNLOADED", [
+    `Ellie couldn't download ${what} just now. Check your connection, then compile again.`,
+  ]);
 }
 
-function compile(module, root, json, path, source) {
+function missingReport(ids, advice) {
+  const reasons = ids.map((id) =>
+    unavailable.get(id) === 410
+      ? `${id} was taken down or changed by its author`
+      : `${id} doesn't exist for Elm 0.19`,
+  );
+  return failed("PACKAGES NOT FOUND", ["Ellie can't get these packages:\n\n", list(reasons), `\n\n${advice}`]);
+}
+
+async function unresolvedReport(packages, sources) {
+  const asked = packages.map(({ name, version }) => `${name} ${version}`).filter((id) => unavailable.has(id));
+  if (asked.length) return missingReport(asked, "Update or remove them in Packages.");
+
+  const found = await conflicts(packages, sources);
+  if (found.length) {
+    const lines = found.map(({ name, needs }) =>
+      needs.map(({ by, constraint }) =>
+        by ? `${by} needs ${name} ${constraint}` : `This project has ${name} ${constraint.split(" ")[0]}`,
+      ),
+    );
+    return failed("INCOMPATIBLE PACKAGES", [
+      "Some of this project's packages don't work together:\n\n",
+      list(lines.flatMap((group, i) => (i ? ["", ...group] : group))),
+      "\n\nUpdate or remove some in Packages.",
+    ]);
+  }
+
+  const gone = [...unavailable.keys()].filter((id) => unavailable.get(id) === 410);
+  if (gone.length) return missingReport(gone, "Update or remove the packages that need them in Packages.");
+  return failed("INCOMPATIBLE PACKAGES", [
+    "Ellie found no versions of this project's packages that work together. Update or remove some in Packages.",
+  ]);
+}
+
+// ELM
+
+function compile(module, elmJson, versions, path, source) {
+  const start = performance.now();
+  // The last compile's program may have had another name.
+  root.contents.delete("src");
+  put(path, new TimedFile(encoder.encode(source)));
+  root.contents.delete("out.js");
   // Rewritten only when it changes: a new elm.json makes elm check every
   // package again.
   const current = root.contents.get("elm.json");
-  if (!current || decoder.decode(current.data) !== json) put(root, "elm.json", new TimedFile(encoder.encode(json)));
-  // The last compile's program may have had another name.
-  root.contents.delete("src");
-  put(root, path, new TimedFile(encoder.encode(source)));
-  root.contents.delete("out.js");
+  if (!current || decoder.decode(current.data) !== elmJson) {
+    put("elm.json", new TimedFile(encoder.encode(elmJson)));
+    put(`${PACKAGES}/registry.dat`, new File(registry(versions)));
+    // Not told what to make, elm compiles the packages and stops. In one go
+    // with the program it writes elm-stuff/0.19.3/d.dat twice, and crashes if it
+    // gets to the second time, say at a syntax error, while still at the first.
+    elmMake(module, []);
+  }
 
-  let stderr = "";
-  const wasi = new WASI(
-    ["elm", "make", path, "--debug", "--output=out.js", "--report=json"],
-    ["ELM_HOME=/elm-home"],
-    [
-      new OpenFile(new File([])),
-      new ConsoleStdout(() => {}),
-      new ConsoleStdout((bytes) => (stderr += decoder.decode(bytes, { stream: true }))),
-      new PreopenDirectory("/", root.contents),
-    ],
-    { debug: false },
-  );
-  const start = performance.now();
-  const code = wasi.start(new WebAssembly.Instance(module, { wasi_snapshot_preview1: wasi.wasiImport }));
+  const { code, stderr } = elmMake(module, [path, "--debug", "--output=out.js", "--report=json"]);
   const ms = performance.now() - start;
-
   const out = root.contents.get("out.js");
   if (code === 0 && out) return { tag: "Compiled", js: decoder.decode(out.data), ms };
   try {
@@ -227,15 +285,33 @@ function compile(module, root, json, path, source) {
   }
 }
 
+function elmMake(module, args) {
+  let stderr = "";
+  const wasi = new WASI(
+    ["elm", "make", ...args],
+    ["ELM_HOME=/elm-home"],
+    [
+      new OpenFile(new File([])),
+      new ConsoleStdout(() => {}),
+      new ConsoleStdout((bytes) => (stderr += decoder.decode(bytes, { stream: true }))),
+      new PreopenDirectory("/", root.contents),
+    ],
+    { debug: false },
+  );
+  const code = wasi.start(new WebAssembly.Instance(module, { wasi_snapshot_preview1: wasi.wasiImport }));
+  return { code, stderr };
+}
+
 // elm quotes source lines without escaping their tabs (or any other control
 // character), which JSON doesn't allow.
 function parseReport(json) {
   return JSON.parse(json.replace(/[\0-\x1f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`));
 }
 
-function put(dir, path, inode) {
+function put(path, inode) {
   const parts = path.split("/");
   const name = parts.pop();
+  let dir = root;
   for (const part of parts) {
     let next = dir.contents.get(part);
     if (!next) {

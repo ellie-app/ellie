@@ -65,7 +65,7 @@ defmodule Ellie.MixProject do
       # A second machine would get its own volume, and so its own database.
       deploy: ["assets.build", "cmd fly deploy --ha=false"],
       "wasm.build": ["cmd --cd wasm ./build.sh"],
-      "wasm.test": ["cmd --cd wasm node --test test/parity.test.mjs"],
+      "wasm.test": ["cmd --cd wasm node --test test/*.test.mjs"],
       "ecto.setup": ["ecto.create", "ecto.migrate"],
       "ecto.reset": ["ecto.drop", "ecto.setup"],
       test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],
