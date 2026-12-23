@@ -7,7 +7,8 @@ port module Ellie.Compiler exposing
 
 {-| Elm 0.19.3 running in a Web Worker (see Compiler.js). Every compile uses
 `--debug`, like Ellie always has. The project's elm.json is built from its
-direct `packages` and what they depend on.
+direct `packages` and what they depend on. Those keep the versions they have in
+`elmJson`, the project's last one, unless they no longer fit.
 -}
 
 import Ellie.Package as Package exposing (Package)
@@ -21,13 +22,14 @@ import Json.Encode as Encode
 port compileProject : Encode.Value -> Cmd msg
 
 
-compile : { elm : String, packages : List Package } -> Cmd msg
-compile { elm, packages } =
+compile : { elm : String, packages : List Package, elmJson : Maybe String } -> Cmd msg
+compile { elm, packages, elmJson } =
     compileProject <|
         Encode.object
             [ ( "elm", Encode.string elm )
             , ( "path", Encode.string (Source.path elm) )
             , ( "packages", Encode.list Package.encode packages )
+            , ( "elmJson", Maybe.withDefault Encode.null (Maybe.map Encode.string elmJson) )
             ]
 
 

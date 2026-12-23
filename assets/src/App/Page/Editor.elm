@@ -257,7 +257,7 @@ init navKey flags revision =
     ( { navKey = navKey
       , origin = origin
       , revision = revision
-      , elmJson = Nothing
+      , elmJson = Maybe.map .elmJson revision
       , saving = NotSaving
       , downloading = NotDownloading
       , pendingCompiles = 1
@@ -289,7 +289,7 @@ init navKey flags revision =
       , outputTab = ProgramTab
       , canDebug = False
       }
-    , Compiler.compile { elm = draft.elm, packages = draft.packages }
+    , Compiler.compile { elm = draft.elm, packages = draft.packages, elmJson = Maybe.map .elmJson revision }
     )
 
 
@@ -388,7 +388,7 @@ type Msg
     | ClickedCompile
     | PressedCompileShortcut
     | ClickedSave
-    | GotSaved Draft (Result Http.Error String)
+    | GotSaved { project : Draft, elmJson : String } (Result Http.Error String)
     | ClickedCopy Copyable
     | CopiedTimedOut Copyable
     | ClickedDownload
@@ -484,10 +484,10 @@ update msg model =
                     Nothing ->
                         compile { model | saving = AwaitingElmJson }
 
-        GotSaved project (Ok id) ->
+        GotSaved { project, elmJson } (Ok id) ->
             let
                 saved =
-                    { model | saving = NotSaving, revision = Just { id = id, project = project } }
+                    { model | saving = NotSaving, revision = Just { id = id, project = project, elmJson = elmJson } }
             in
             ( saved
             , Cmd.batch
@@ -739,7 +739,7 @@ compile model =
             toDraft model
     in
     ( { model | elmCode = elm, status = Compiling, requestedHtml = model.htmlCode, pendingCompiles = model.pendingCompiles + 1 }
-    , Compiler.compile { elm = elm, packages = packages }
+    , Compiler.compile { elm = elm, packages = packages, elmJson = model.elmJson }
     )
 
 
@@ -771,11 +771,11 @@ saveDraft model =
 post : String -> Model -> ( Model, Cmd Msg )
 post elmJson model =
     let
-        project =
-            toDraft model
+        saved =
+            { project = toDraft model, elmJson = elmJson }
     in
     ( { model | saving = Posting }
-    , Revision.create { project = project, elmJson = elmJson } (GotSaved project)
+    , Revision.create saved (GotSaved saved)
     )
 
 
@@ -788,8 +788,8 @@ download elmJson model =
     )
 
 
-{-| The last elm.json the compiler built, if it was for the project's current
-packages.
+{-| The project's last elm.json, if it's for its current packages: the one it was
+saved with, or the last one the compiler built.
 -}
 elmJsonFor : Model -> Maybe String
 elmJsonFor model =
@@ -818,8 +818,11 @@ usePackagesOf elmJson model =
                 |> List.head
                 |> Maybe.withDefault package
 
-        upgradeRevision { id, project } =
-            { id = id, project = { project | packages = List.map upgrade project.packages } }
+        upgradeDraft draft =
+            { draft | packages = List.map upgrade draft.packages }
+
+        upgradeRevision revision =
+            { revision | project = upgradeDraft revision.project }
     in
     { model
         | packages = List.map upgrade model.packages

@@ -1,23 +1,17 @@
 // How Ellie picks package versions, on packages made up for each case.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  any,
-  applicationElmJson,
-  compatible,
-  conflicts,
-  resolve,
-} from "../../assets/src/Ellie/Compiler/resolve.js";
+import { applicationElmJson, conflicts, resolve } from "../../assets/src/Ellie/Compiler/resolve.js";
 
 const core = { "elm/core": { "1.0.5": {} }, "elm/json": { "1.1.4": { "elm/core": "1.0.0 <= v < 2.0.0" } } };
 const shipped = { "elm/core": "1.0.5", "elm/json": "1.1.4" };
 
 // `packages` are every version there is, with what each depends on. Null is one
 // that's gone, and a list starts with the elm-version it's for.
-function sources(packages, moreShipped = {}) {
+function sources(packages, preferred = {}) {
   const all = { ...core, ...packages };
   return {
-    shipped: new Map(Object.entries({ ...shipped, ...moreShipped })),
+    preferred: (name) => preferred[name] ?? [shipped[name]].filter(Boolean),
     published: async () => Object.fromEntries(Object.entries(all).map(([name, versions]) => [name, Object.keys(versions)])),
     elmJsonOf: async (name, version) => {
       const found = all[name]?.[version];
@@ -34,10 +28,29 @@ const picked = async (...args) => {
   return versions && Object.fromEntries([...versions].filter(([name]) => !(name in core)));
 };
 
-test("the versions asked for and the shipped ones do without the list of versions", async () => {
-  const world = sources({ "a/one": { "1.0.0": { "b/two": "1.0.0 <= v < 2.0.0" }, "1.1.0": {} }, "b/two": { "1.0.0": {}, "1.2.0": {} } }, { "b/two": "1.0.0" });
+test("the versions asked for and the preferred ones do without the list of versions", async () => {
+  const world = sources({ "a/one": { "1.0.0": { "b/two": "1.0.0 <= v < 2.0.0" }, "1.1.0": {} }, "b/two": { "1.0.0": {}, "1.2.0": {} } }, { "b/two": ["1.0.0"] });
   world.published = () => assert.fail("asked for the list");
   assert.deepEqual(await picked(asks({ "a/one": "1.0.0" }), world), { "a/one": "1.0.0", "b/two": "1.0.0" });
+});
+
+test("a preferred version gives way only to a package it doesn't suit", async () => {
+  const world = sources(
+    {
+      "a/one": { "1.0.0": { "c/three": "1.0.0 <= v < 2.0.0", "d/four": "1.0.0 <= v < 2.0.0" } },
+      "b/two": { "1.0.0": { "c/three": "1.1.0 <= v < 2.0.0" } },
+      "c/three": { "1.0.0": {}, "1.1.0": {}, "1.2.0": {} },
+      "d/four": { "1.0.0": {}, "1.1.0": {} },
+    },
+    { "c/three": ["1.0.0", "1.1.0"], "d/four": ["1.0.0"] },
+  );
+  const before = { "a/one": "1.0.0", "c/three": "1.0.0", "d/four": "1.0.0" };
+  assert.deepEqual(await picked(asks({ "a/one": "1.0.0" }), world), before);
+  assert.deepEqual(await picked(asks({ "a/one": "1.0.0", "b/two": "1.0.0" }), world), {
+    ...before,
+    "b/two": "1.0.0",
+    "c/three": "1.1.0",
+  });
 });
 
 test("anything else gets the newest version that suits everyone", async () => {
@@ -77,10 +90,9 @@ test("a version that's gone or for another Elm makes only that package move", as
   });
 });
 
-test("another major version is never picked unless the rules allow it", async () => {
+test("another major version is never picked", async () => {
   const world = sources({ "a/one": { "1.0.0": null, "2.0.0": {} } });
   assert.equal(await picked(asks({ "a/one": "1.0.0" }), world), null);
-  assert.deepEqual(await picked(asks({ "a/one": "1.0.0" }), world, [compatible, any]), { "a/one": "2.0.0" });
 });
 
 // Ten packages that each need one of nine others for themselves. Finding out

@@ -53,4 +53,4 @@ Each file has a `.LICENSE` next to it, for everything in it. The page at `/licen
 
 `mix wasm.test` runs the app's own workers and fails if they compile, report an error or format differently from native elm and elm-format. It also tests how Ellie picks package versions.
 
-The packages Ellie ships with are compiled already. A project's other packages come from the backend, which gets each version from GitHub once and keeps it, and are compiled in the browser with the project. To ship another package or a newer version, change `wasm/packages/elm.json` and build `packages`. New projects start with the versions in `assets/src/Ellie/Draft.elm`, so those have to be among them.
+The packages Ellie ships with are compiled already. A project's other packages come from the backend, which gets each version from GitHub once and keeps it, and are compiled in the browser with the project. A saved project keeps the versions of all its packages, even when Ellie ships newer ones. To ship another package or a newer version, change `wasm/packages/elm.json` and build `packages`. New projects start with the versions in `assets/src/Ellie/Draft.elm`, so those have to be among them.
