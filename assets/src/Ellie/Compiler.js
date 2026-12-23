@@ -5,7 +5,8 @@
 // the elm.json to save with a revision.
 
 // Elm never finishes some programs. The rest take well under a second on a
-// laptop, so this leaves room for the slowest phone.
+// laptop, or a few when it has large packages to compile, so this leaves room
+// for the slowest phone. Downloading them doesn't count.
 const LIMIT_MS = 60_000;
 
 export default {

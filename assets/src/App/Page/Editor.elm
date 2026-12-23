@@ -103,8 +103,11 @@ type alias Model =
     }
 
 
+{-| A compile that needs packages Ellie doesn't have yet downloads them first.
+-}
 type Status
-    = Compiling
+    = DownloadingPackages
+    | Compiling
     | Compiled Float
     | Failed Report
     | Crashed String
@@ -533,10 +536,13 @@ update msg model =
         GotOutcome (Compiler.Ready available) ->
             ( { model | available = available }, Cmd.none )
 
+        GotOutcome Compiler.Downloading ->
+            ( { model | status = DownloadingPackages }, Cmd.none )
+
         GotOutcome (Compiler.Project elmJson) ->
             let
                 resolved =
-                    usePackagesOf elmJson { model | elmJson = Just elmJson }
+                    usePackagesOf elmJson { model | elmJson = Just elmJson, status = Compiling }
 
                 ( posted, posting ) =
                     case ( resolved.saving, elmJsonFor resolved ) of
@@ -1183,14 +1189,14 @@ view model =
             , label = "Compile"
             , icon =
                 Just
-                    (if model.status == Compiling then
+                    (if isCompiling model.status then
                         Icon.spinner
 
                      else
                         Icon.play
                     )
             , title = Just ("Compile (" ++ Shortcuts.toString model.platform compileShortcut ++ ")")
-            , disabled = model.status == Compiling
+            , disabled = isCompiling model.status
             , compact = True
             , onClick = ClickedCompile
             }
@@ -1238,7 +1244,6 @@ view model =
                         { query = query
                         , installed = model.packages
                         , removed = removed
-                        , available = model.available
                         , catalog = model.catalog
                         , onQuery = ChangedPackageQuery
                         , onAdd = ClickedAddPackage
@@ -1376,12 +1381,28 @@ viewSave model =
                         [ icon Icon.cloudArrowUp, label "Save" ]
 
 
+isCompiling : Status -> Bool
+isCompiling status =
+    status == DownloadingPackages || status == Compiling
+
+
 {-| `compact` drops the words that only repeat what the color says, for the
 narrow output header on phones.
 -}
 viewStatus : { compact : Bool } -> Status -> Html msg
 viewStatus { compact } status =
     case status of
+        DownloadingPackages ->
+            Badge.view
+                { color = Badge.Yellow
+                , label =
+                    if compact then
+                        "Downloading…"
+
+                    else
+                        "Downloading packages…"
+                }
+
         Compiling ->
             Badge.view { color = Badge.Yellow, label = "Compiling…" }
 
@@ -1614,7 +1635,13 @@ viewOutput model =
                 else
                     Html.div [ Attributes.class "flex h-full flex-col items-center justify-center gap-y-3 text-sm text-ctp-subtext0" ]
                         [ Icon.view [ Icon.class "size-6 text-ctp-mauve" ] Icon.spinner
-                        , Html.text "Loading the compiler…"
+                        , Html.text
+                            (if model.status == DownloadingPackages then
+                                "Downloading packages…"
+
+                             else
+                                "Loading the compiler…"
+                            )
                         ]
         , viewProblems model
         , case model.outputTab of

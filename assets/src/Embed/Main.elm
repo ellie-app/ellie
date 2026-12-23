@@ -74,11 +74,12 @@ type Panel
     | OutputPanel
 
 
-{-| `Ran` keeps the compiled program; `runs` keys its frame, so Reload starts
-it again.
+{-| `Downloading` is for packages, before `Compiling`. `Ran` keeps the compiled
+program; `runs` keys its frame, so Reload starts it again.
 -}
 type Run
     = NotRun
+    | Downloading
     | Compiling
     | Ran String
     | Failed Report
@@ -223,18 +224,27 @@ updateState msg state =
             )
 
         GotOutcome outcome ->
-            ( case ( state.run, outcome ) of
-                ( Compiling, Compiler.Compiled { js } ) ->
-                    { state | run = Ran js }
+            ( { state
+                | run =
+                    case outcome of
+                        Compiler.Ready _ ->
+                            state.run
 
-                ( Compiling, Compiler.Failed report ) ->
-                    { state | run = Failed report }
+                        Compiler.Downloading ->
+                            Downloading
 
-                ( Compiling, Compiler.Crashed message ) ->
-                    { state | run = Crashed message }
+                        Compiler.Project _ ->
+                            Compiling
 
-                _ ->
-                    state
+                        Compiler.Compiled { js } ->
+                            Ran js
+
+                        Compiler.Failed report ->
+                            Failed report
+
+                        Compiler.Crashed message ->
+                            Crashed message
+              }
             , Cmd.none
             )
 
@@ -289,7 +299,7 @@ subscriptions : Model -> Sub Msg
 subscriptions model =
     case model of
         Embedding { run } ->
-            if run == Compiling then
+            if run == Downloading || run == Compiling then
                 Compiler.onOutcome GotOutcome
 
             else
@@ -453,13 +463,11 @@ viewOutput state =
                     [ Html.text "Compiles in your browser" ]
                 ]
 
+        Downloading ->
+            viewWaiting "Downloading packages…"
+
         Compiling ->
-            viewCentered
-                [ Html.p [ Attributes.class "flex items-center gap-x-2 text-sm text-ctp-subtext0" ]
-                    [ Icon.view [ Icon.class "size-4 text-ctp-mauve" ] Icon.spinner
-                    , Html.text "Compiling…"
-                    ]
-                ]
+            viewWaiting "Compiling…"
 
         Ran js ->
             Html.div [ Attributes.class "absolute inset-0 flex flex-col" ]
@@ -513,6 +521,16 @@ viewControls debugger =
 
             ShowingDebugger ->
                 button "Program" Icon.computerDesktop (ClickedDebugger False)
+        ]
+
+
+viewWaiting : String -> Html msg
+viewWaiting label =
+    viewCentered
+        [ Html.p [ Attributes.class "flex items-center gap-x-2 text-sm text-ctp-subtext0" ]
+            [ Icon.view [ Icon.class "size-4 text-ctp-mauve" ] Icon.spinner
+            , Html.text label
+            ]
         ]
 
 

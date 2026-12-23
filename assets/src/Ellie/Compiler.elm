@@ -43,13 +43,15 @@ type alias Available =
     }
 
 
-{-| `Ready` comes once, when the compiler has loaded, with the packages it has
-without downloading anything. `Project` comes before a compile's result, with
-the elm.json it uses, unless the project needs packages the compiler doesn't
-have. A package version older than the compiler's becomes the compiler's there.
+{-| `Ready` comes once, with the packages the compiler has without downloading
+anything. A compile that has to wait for others says so with `Downloading`.
+`Project` comes before its result, with the elm.json it uses, unless there are
+no versions of the project's packages to compile it with. They are the ones it
+asks for, or later ones where those can't be had or don't work together.
 -}
 type Outcome
     = Ready (List Available)
+    | Downloading
     | Project String
     | Compiled { js : String, ms : Float }
     | Failed Report
@@ -86,6 +88,9 @@ decoder =
                                     )
                                 )
                             )
+
+                    "Downloading" ->
+                        Decode.succeed Downloading
 
                     "Project" ->
                         Decode.map Project (Decode.field "elmJson" Decode.string)

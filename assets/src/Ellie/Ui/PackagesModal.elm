@@ -5,7 +5,6 @@ ever offers a package's latest version; a project that already has an older one
 keeps it until updated.
 -}
 
-import Ellie.Compiler as Compiler
 import Ellie.Package as Package exposing (Package)
 import Ellie.PackageCatalog as PackageCatalog
 import Ellie.Ui.Button as Button
@@ -18,14 +17,12 @@ import Html.Events as Events
 
 
 {-| `removed` were removed while the dialog is open, so each can be put back.
-`available` are the packages the compiler has. `onAdd` replaces any other
-version of the package.
+`onAdd` replaces any other version of the package.
 -}
 type alias Config msg =
     { query : String
     , installed : List Package
     , removed : List Package
-    , available : List Compiler.Available
     , catalog : PackageCatalog.Status
     , onQuery : String -> msg
     , onAdd : Package -> msg
@@ -154,10 +151,8 @@ viewInstalled config package =
     Html.li [ Attributes.class "flex items-center gap-x-3 py-3" ]
         [ Html.div [ Attributes.class "min-w-0 flex-1" ]
             [ viewName package
-            , Html.p [ Attributes.class "mt-0.5 flex flex-wrap gap-x-2 text-xs text-ctp-subtext0" ]
-                (Html.span [ Attributes.class "font-mono" ] [ Html.text (Package.versionToString package.version) ]
-                    :: viewAvailability config package
-                )
+            , Html.p [ Attributes.class "mt-0.5 font-mono text-xs text-ctp-subtext0" ]
+                [ Html.text (Package.versionToString package.version) ]
             ]
         , case latest of
             Just version ->
@@ -240,7 +235,6 @@ viewResult config { package, summary } =
                 , Html.span [ Attributes.class "font-mono text-xs text-ctp-overlay1" ] [ Html.text (Package.versionToString package.version) ]
                 ]
             , Html.p [ Attributes.class "mt-0.5 line-clamp-2 text-sm text-ctp-subtext0" ] [ Html.text summary ]
-            , Html.p [ Attributes.class "flex flex-wrap gap-x-2 text-xs" ] (viewAvailability config package)
             ]
         , case installed of
             Just current ->
@@ -299,15 +293,3 @@ viewName package =
         [ Html.span [ Attributes.class "text-ctp-subtext0" ] [ Html.text author ]
         , Html.text project
         ]
-
-
-{-| Only the packages Ellie ships with compile, until it can download others.
-Says nothing until the compiler has said which those are.
--}
-viewAvailability : Config msg -> Package -> List (Html msg)
-viewAvailability { available } package =
-    if List.isEmpty available || List.any (\known -> known.package == package) available then
-        []
-
-    else
-        [ Html.span [ Attributes.class "text-ctp-yellow" ] [ Html.text "Not downloadable yet" ] ]

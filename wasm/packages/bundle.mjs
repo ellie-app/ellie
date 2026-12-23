@@ -28,7 +28,7 @@ if (error) throw error;
 if (JSON.parse(stderr).title !== "NO INPUT") throw new Error(stderr);
 
 // What compiling against a package takes, and its license.
-const packed = /(^|\/)(registry\.dat|elm\.json|artifacts\.dat|LICENSE|src\/.+)$/;
+const packed = /(^|\/)(elm\.json|artifacts\.dat|LICENSE|src\/.+)$/;
 const files = fs
   .readdirSync(home, { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile())
