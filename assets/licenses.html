@@ -1,0 +1,57 @@
+<!doctype html>
+<!-- Main.css keeps the editor from scrolling; this page scrolls. -->
+<html lang="en" class="overflow-auto!">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Licenses · Ellie</title>
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/Ellie/Main.css" />
+    <script type="module">
+      import { loadSettings } from "/src/Ellie/Storage.js";
+      import Theme from "/src/Ellie/Theme.js";
+      Theme.follow(loadSettings());
+    </script>
+  </head>
+  <body class="static! h-auto! overflow-visible! antialiased">
+    <main class="mx-auto max-w-3xl space-y-10 px-5 py-10 [&_a]:font-medium [&_a]:text-ctp-mauve [&_a:hover]:underline [&_h2]:text-base [&_h2]:font-semibold [&_section>p]:mt-1 [&_section>p]:text-sm [&_section>p]:text-ctp-subtext0 [&_section>p:last-of-type]:mb-4">
+      <header>
+        <h1 class="text-2xl font-semibold">Licenses</h1>
+        <p class="mt-2 text-ctp-subtext0">
+          Ellie is open source, and so is everything it’s built on. Here are the licenses of the software this site sends
+          to your browser. <a href="/">Open the editor</a>
+        </p>
+      </header>
+
+      <section>
+        <h2>Ellie</h2>
+        <p>The source is on <a href="https://github.com/ellie-app/ellie">GitHub</a>.</p>
+        <!-- ellie -->
+      </section>
+
+      <section>
+        <h2>The compiler and formatter</h2>
+        <p>elm and elm-format, changed to run in a browser, and what is compiled into them.</p>
+        <p>
+          Both contain GMP, which is used under the GNU Lesser General Public License, version 3. You can change GMP and
+          rebuild both programs with it, from <a href="https://gmplib.org/download/gmp/gmp-6.1.2.tar.xz">GMP’s source</a>
+          and <a href="https://github.com/ellie-app/ellie">Ellie’s</a>.
+        </p>
+        <!-- compiler -->
+      </section>
+
+      <section>
+        <h2>Elm packages</h2>
+        <p>The packages that come with Ellie, and the ones its editor is written with.</p>
+        <!-- elm -->
+      </section>
+
+      <section>
+        <h2>JavaScript, styles and icons</h2>
+        <p>The code editor, the language server, the themes and the icons, and what they depend on.</p>
+        <!-- javascript -->
+      </section>
+    </main>
+  </body>
+</html>

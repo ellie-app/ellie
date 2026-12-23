@@ -2,62 +2,66 @@ defmodule EllieWeb.Router do
   use EllieWeb, :router
 
   pipeline :browser do
-    plug(:accepts, ["html"])
-    plug(:put_secure_browser_headers, %{"x-frame-options" => "ALLOWALL"})
-    plug(:put_layout, false)
-    plug(EllieWeb.Plugs.Redirect)
-  end
+    plug :accepts, ["html"]
 
-  pipeline :assets do
-    plug(:accepts, ["javascript"])
+    # Phoenix's default adds frame-ancestors 'self', which keeps other sites
+    # from showing embeds. Without accounts or sessions there is nothing for a
+    # framing site to abuse.
+    plug :put_secure_browser_headers, %{"content-security-policy" => "base-uri 'self'"}
+    plug :redirect_subdomains
   end
 
   pipeline :api do
-    plug(:accepts, ["json"])
-    plug(EllieWeb.Graphql.Context)
+    plug :accepts, ["json"]
   end
 
-  pipeline :oembed do
-    plug(:accepts, ["json"])
+  scope "/api", EllieWeb do
+    pipe_through :api
+
+    post "/revisions", RevisionController, :create
+    get "/revisions/:id", RevisionController, :show
+    get "/packages", PackageController, :search
+    get "/packages/versions", PackageController, :versions
+    get "/packages/:author/:project/:version", PackageController, :show
   end
 
-  scope "/api" do
-    pipe_through(:api)
-    forward("/graphiql", Absinthe.Plug.GraphiQL, schema: EllieWeb.Graphql.Schema)
-    forward("/", Absinthe.Plug, schema: EllieWeb.Graphql.Schema)
+  # Called by other sites, which may not ask for JSON by type.
+  scope "/", EllieWeb do
+    get "/oembed", OembedController, :show
   end
 
-  scope "/r" do
-    pipe_through(:assets)
-    get("/workspace", EllieWeb.ResultController, :workspace)
-    get("/embed/:id", EllieWeb.ResultController, :embed)
+  scope "/", EllieWeb do
+    pipe_through :browser
+
+    get "/", AppController, :home
+    get "/new", AppController, :editor
+    get "/embed", AppController, :embed
+    get "/embed/:id", AppController, :embed
+    get "/licenses", AppController, :licenses
+    get "/terms", AppController, :terms
+    get "/:id", AppController, :editor
+
+    # Addresses from old Ellie, in links all over the web.
+    get "/a/example/v1", AppController, :editor
+    get "/a/terms/:version", AppController, :terms
+    get "/embed/:project/:number", AppController, :old_embed
+    get "/:project/:number", AppController, :old_editor
   end
 
-  scope "/oembed" do
-    pipe_through(:oembed)
-    get("/", EllieWeb.OembedController, :oembed)
-  end
+  # www. and any other name below the site's lead to the site. Only its pages:
+  # a page that is still open there can go on saving.
+  defp redirect_subdomains(conn, _opts) do
+    if String.ends_with?(conn.host, "." <> EllieWeb.Endpoint.host()) do
+      query = if conn.query_string == "", do: "", else: "?" <> conn.query_string
 
-  scope "/" do
-    get("/healthz", EllieWeb.HealthController, :healthz)
-
-    pipe_through(:browser)
-
-    # Need this in case a browser requests an old version and the server
-    # doesn't have it
-    get("/assets/*not_found", EllieWeb.PageController, :assets_fallback)
-
-    get("/new", EllieWeb.PageController, :new_editor)
-
-    get("/a/terms/:version", EllieWeb.PageController, :terms)
-
-    get("/embed/:project_id/:revision_number", EllieWeb.PageController, :embed_old)
-    get("/embed/:id", EllieWeb.PageController, :embed)
-    get("/embed/*invalid", EllieWeb.PageController, :embed)
-
-    get("/:project_id/:revision_number", EllieWeb.PageController, :existing_editor_old)
-    get("/:id", EllieWeb.PageController, :existing_editor)
-
-    get("/*path", EllieWeb.PageController, :new_editor)
+      conn
+      |> put_status(:moved_permanently)
+      |> Phoenix.Controller.redirect(
+        external: EllieWeb.Endpoint.url() <> conn.request_path <> query
+      )
+      |> halt()
+    else
+      conn
+    end
   end
 end

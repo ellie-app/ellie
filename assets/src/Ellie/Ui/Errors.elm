@@ -1,174 +1,121 @@
-module Ellie.Ui.Errors exposing (Config, chunkColor, view, viewChunk, viewProblem)
+module Ellie.Ui.Errors exposing (Config, view, viewCrash)
 
-import Css exposing (..)
-import Ellie.Ui.Theme as Theme
-import Elm.Error as Error
-import Html.Styled as Html exposing (Html)
-import Html.Styled.Attributes as Attributes
-import Html.Styled.Events as Events
+import Ellie.Report as Report exposing (Chunk(..), Report(..))
+import Ellie.Ui.Icon as Icon
+import Html exposing (Html)
+import Html.Attributes as Attributes
+import Html.Events as Events
 
 
+{-| With `onJump`, each problem's location is a button that goes to it.
+-}
 type alias Config msg =
-    { error : Error.Error
-    , onPositionClick : Error.Position -> msg
+    { onJump : Maybe ({ line : Int, column : Int } -> msg)
     }
 
 
-view : Config msg -> Html msg
-view config =
-    Html.styled Html.div
-        [ padding2 zero (px 2)
-        , width (pct 100)
-        , overflow scroll
-        , backgroundColor Theme.primaryBackground
-        ]
-        []
-        [ case config.error of
-            Error.GeneralProblem { title, message } ->
-                Html.styled Html.div
-                    [ padding (px 12)
-                    , marginBottom (px 2)
-                    , color Theme.primaryForeground
-                    ]
-                    []
-                    [ Html.styled Html.div
-                        [ textTransform capitalize
-                        , fontSize (px 14)
-                        , fontWeight bold
-                        , color Theme.secondaryForeground
-                        , marginBottom (px 8)
-                        ]
-                        []
-                        [ Html.text title ]
-                    , Html.styled Html.div
-                        [ whiteSpace preWrap
-                        , fontSize (px 16)
-                        , fontFamily monospace
-                        ]
-                        []
-                        (List.map viewChunk message)
-                    ]
+view : Config msg -> Report -> Html msg
+view config report =
+    Html.div [ Attributes.class "space-y-4 p-4" ] <|
+        case report of
+            CompileErrors _ ->
+                List.map (viewProblem config) (Report.problems report)
 
-            Error.ModuleProblems badModules ->
-                Html.div []
-                    (badModules
-                        |> List.concatMap .problems
-                        |> List.map (viewProblem config)
-                    )
-        ]
+            GeneralError { title, message } ->
+                [ viewEntry title (Html.text "") message ]
 
 
-viewProblem : Config msg -> Error.Problem -> Html msg
+viewCrash : String -> Html msg
+viewCrash message =
+    Html.div [ Attributes.class "p-4" ]
+        [ viewEntry "COMPILER CRASHED" (Html.text "") [ Plain message ] ]
+
+
+viewProblem : Config msg -> Report.Problem -> Html msg
 viewProblem config problem =
-    Html.styled Html.div
-        [ padding (px 12)
-        , marginBottom (px 2)
-        , color Theme.primaryForeground
-        ]
-        []
-        [ Html.styled Html.div
-            [ textTransform capitalize
-            , fontSize (px 14)
-            , fontWeight bold
-            , color Theme.secondaryForeground
-            , marginBottom (px 8)
+    let
+        start =
+            problem.region.start
+
+        label =
+            "Line " ++ String.fromInt start.line ++ ", column " ++ String.fromInt start.column
+
+        badge =
+            "ml-auto shrink-0 rounded-md bg-ctp-surface0 px-2 py-0.5 text-xs font-medium text-ctp-subtext0"
+    in
+    viewEntry problem.title
+        (case config.onJump of
+            Just onJump ->
+                Html.button
+                    [ Attributes.type_ "button"
+                    , Attributes.class badge
+                    , Attributes.class "hover:bg-ctp-surface1 hover:text-ctp-text focus-visible:outline-2 focus-visible:outline-ctp-mauve"
+                    , Attributes.title "Show in the code"
+                    , Events.onClick (onJump start)
+                    ]
+                    [ Html.text label ]
+
+            Nothing ->
+                Html.span [ Attributes.class badge ] [ Html.text label ]
+        )
+        problem.message
+
+
+viewEntry : String -> Html msg -> List Chunk -> Html msg
+viewEntry title location message =
+    Html.section [ Attributes.class "animate-fade-in overflow-hidden rounded-lg bg-ctp-mantle outline outline-ctp-surface0" ]
+        [ Html.header [ Attributes.class "flex items-center gap-x-2 border-b border-ctp-surface0 bg-ctp-red/10 px-4 py-2.5" ]
+            [ Icon.view [ Icon.class "size-5 shrink-0 text-ctp-red" ] Icon.xCircle
+            , Html.h2 [ Attributes.class "font-mono text-sm font-semibold text-ctp-red" ] [ Html.text title ]
+            , location
             ]
-            []
-            [ Html.text <| String.toLower problem.title ]
-        , Html.styled Html.a
-            [ color Theme.accent
-            , fontSize (px 14)
-            , marginBottom (px 12)
-            , display inlineBlock
-            ]
-            [ Attributes.href "javascript:void(0)"
-            , Events.onClick <| config.onPositionClick problem.region.start
-            ]
-            [ Html.text <| "Line " ++ String.fromInt problem.region.start.line ++ ", Column " ++ String.fromInt problem.region.start.column ]
-        , Html.styled Html.div
-            [ whiteSpace preWrap
-            , fontSize (px 16)
-            , fontFamily monospace
-            ]
-            []
-            (List.map viewChunk problem.message)
+        , Html.pre [ Attributes.class "overflow-x-auto px-4 py-3 font-mono text-[13px]/relaxed whitespace-pre-wrap text-ctp-text" ]
+            (List.map viewChunk message)
         ]
 
 
-viewChunk : Error.Chunk -> Html msg
+viewChunk : Chunk -> Html msg
 viewChunk chunk =
     case chunk of
-        Error.Styled style string ->
-            Html.styled Html.span
-                [ if style.bold then
-                    fontWeight bold
+        Plain string ->
+            Html.text string
 
-                  else
-                    batch []
-                , if style.underline then
-                    textDecoration underline
-
-                  else
-                    batch []
-                , style.color
-                    |> Maybe.map (chunkColor >> color)
-                    |> Maybe.withDefault (color Theme.primaryForeground)
+        Styled style string ->
+            Html.span
+                [ Attributes.classList
+                    [ ( "font-bold", style.bold )
+                    , ( "underline", style.underline )
+                    , ( Maybe.withDefault "" (Maybe.map colorClass style.color), style.color /= Nothing )
+                    ]
                 ]
-                []
-                [ Html.text string ]
-
-        Error.Unstyled string ->
-            Html.span []
                 [ Html.text string ]
 
 
-chunkColor : Error.Color -> Css.Color
-chunkColor c =
-    case c of
-        Error.Red ->
-            Theme.red
+{-| elm reports ANSI color names, in upper case for the bright variants.
+-}
+colorClass : String -> String
+colorClass color =
+    case String.toLower color of
+        "red" ->
+            "text-ctp-red"
 
-        Error.RED ->
-            Theme.red
+        "green" ->
+            "text-ctp-green"
 
-        Error.Green ->
-            Theme.green
+        "yellow" ->
+            "text-ctp-yellow"
 
-        Error.GREEN ->
-            Theme.green
+        "blue" ->
+            "text-ctp-blue"
 
-        Error.Blue ->
-            Theme.blue
+        "magenta" ->
+            "text-ctp-mauve"
 
-        Error.BLUE ->
-            Theme.blue
+        "cyan" ->
+            "text-ctp-teal"
 
-        Error.Magenta ->
-            Theme.pink
+        "black" ->
+            "text-ctp-overlay1"
 
-        Error.MAGENTA ->
-            Theme.pink
-
-        Error.Yellow ->
-            Theme.yellow
-
-        Error.YELLOW ->
-            Theme.yellow
-
-        Error.Cyan ->
-            Theme.blue
-
-        Error.CYAN ->
-            Theme.blue
-
-        Error.White ->
-            Theme.lightGray
-
-        Error.WHITE ->
-            Theme.lightGray
-
-        Error.Black ->
-            Theme.darkGray
-
-        Error.BLACK ->
-            Theme.darkGray
+        _ ->
+            "text-ctp-text"
