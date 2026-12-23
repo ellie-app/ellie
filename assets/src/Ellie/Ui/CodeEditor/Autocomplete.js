@@ -14,8 +14,9 @@ export function attachAutocomplete(cm, { CodeMirror, complete }) {
     "ellie-hover ellie-completion-docs cm-s-catppuccin fixed z-50 hidden max-h-72 w-96 max-w-[calc(100vw-1rem)] overflow-auto overscroll-contain rounded-md bg-ctp-mantle text-sm text-ctp-text shadow-lg outline-1 outline-ctp-surface1";
   document.body.appendChild(docs);
 
+  const hideDocs = () => docs.classList.add("hidden");
   const showDocs = (item, element) => {
-    if (!item.signature && !item.docs && !item.note) return docs.classList.add("hidden");
+    if (!item.signature && !item.docs && !item.note) return hideDocs();
     const code = (text) => highlight(CodeMirror, text);
     docs.innerHTML = [
       item.signature && `<pre class="px-3 py-2 whitespace-pre-wrap">${code(item.signature)}</pre>`,
@@ -83,7 +84,10 @@ export function attachAutocomplete(cm, { CodeMirror, complete }) {
       if (!list.length) return callback(null);
       const data = { list, from: CodeMirror.Pos(cursor.line, start), to: cursor };
       CodeMirror.on(data, "select", (completion, element) => showDocs(completion.item, element));
-      CodeMirror.on(data, "close", () => docs.classList.add("hidden"));
+      CodeMirror.on(data, "close", hideDocs);
+      // Typing on replaces the list, and once nothing matches there is no next
+      // one to select from or to close.
+      CodeMirror.on(data, "update", hideDocs);
       callback(data);
     });
   };
