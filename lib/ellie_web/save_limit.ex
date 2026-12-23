@@ -1,6 +1,6 @@
 defmodule EllieWeb.SaveLimit do
   @moduledoc """
-  A plug that keeps a script from filling the disk: each address can save 10 MB
+  A plug that keeps a script from filling the disk: each address can save 2 MB
   in ten minutes. Half of all projects are smaller than 3 KB, so a whole class
   behind one address can keep saving.
 
@@ -12,7 +12,7 @@ defmodule EllieWeb.SaveLimit do
 
   @behaviour Plug
 
-  @bytes 10_000_000
+  @bytes 2_000_000
   @seconds 600
 
   def start_link(_opts), do: Agent.start_link(fn -> {now(), %{}} end, name: __MODULE__)

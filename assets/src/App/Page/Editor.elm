@@ -1320,16 +1320,9 @@ viewSave model =
 
         -- Narrow screens have this in the Share tab.
         withTerms button =
-            Html.div [ Attributes.class "flex shrink-0 items-center" ]
+            Html.div [ Attributes.class "flex shrink-0 items-center gap-x-1" ]
                 [ button
-                , Html.a
-                    [ Attributes.href "/terms"
-                    , Attributes.target "_blank"
-                    , Attributes.rel "noopener"
-                    , Attributes.class (quiet ++ " text-ctp-subtext0 hover:bg-ctp-surface0 hover:text-ctp-text max-lg:hidden")
-                    , Attributes.title "By saving, you agree to these terms"
-                    ]
-                    [ Html.text "Terms" ]
+                , Html.p [ Attributes.class "text-xs text-ctp-subtext0 max-xl:w-28 max-xl:text-[0.6875rem]/3.5 max-lg:hidden" ] viewAgreement
                 ]
     in
     if isSaving model.saving then
@@ -1810,20 +1803,25 @@ viewDownload path downloading =
         }
 
 
+viewAgreement : List (Html msg)
+viewAgreement =
+    [ Html.text "By saving, you agree to the "
+    , Html.a
+        [ Attributes.href "/terms"
+        , Attributes.target "_blank"
+        , Attributes.rel "noopener"
+        , Attributes.class "font-medium text-ctp-mauve hover:underline"
+        ]
+        [ Html.text "terms" ]
+    , Html.text "."
+    ]
+
+
 viewSavePrompt : Saving -> String -> Html Msg
 viewSavePrompt saving prompt =
     viewShareAction
         { description =
-            [ Html.text (prompt ++ " By saving, you agree to the ")
-            , Html.a
-                [ Attributes.href "/terms"
-                , Attributes.target "_blank"
-                , Attributes.rel "noopener"
-                , Attributes.class "font-medium text-ctp-mauve hover:underline"
-                ]
-                [ Html.text "terms" ]
-            , Html.text "."
-            ]
+            Html.text (prompt ++ " ") :: viewAgreement
         , error =
             case saving of
                 SaveFailed message ->

@@ -52,11 +52,11 @@ defmodule EllieWeb.RevisionControllerTest do
       assert id != "BLKmFsQHtXqa1"
     end
 
-    test "stops an address after 10 MB in ten minutes, and only that one", %{conn: conn} do
+    test "stops an address after 2 MB in ten minutes, and only that one", %{conn: conn} do
       save = fn address ->
         conn
         |> put_req_header("fly-client-ip", address)
-        |> post(~p"/api/revisions", params(%{"elmCode" => String.duplicate("x", 2_500_000)}))
+        |> post(~p"/api/revisions", params(%{"elmCode" => String.duplicate("x", 500_000)}))
       end
 
       for n <- 1..3, do: assert(json_response(save.("2001:db8:1:2::#{n}"), 201))
