@@ -6,7 +6,7 @@ kill_signal = "SIGTERM"
 
 [env]
   DATABASE_PATH = "/data/ellie.db"
-  PHX_HOST = "next.ellie-app.com"
+  PHX_HOST = "ellie-app.com"
 
 [mounts]
   source = "data"
