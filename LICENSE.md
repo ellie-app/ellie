@@ -1,3 +1,5 @@
+Copyright 2026 Brandon Ashley
+
 Copyright 2017 Luke Westby
 
 Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
