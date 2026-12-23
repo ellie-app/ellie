@@ -11,8 +11,11 @@
 // with the project. elm itself is offline: what elm.json lists is in place
 // before it starts. resolve.js picks the versions.
 //
-// Messages in:  { source, path, packages: [{ name, version }] }
-//               path is the file elm wants the source in, for its module name
+// Messages in:  { source, path, packages: [{ name, version }], elmJson }
+//               path is the file elm wants the source in, for its module name.
+//               packages are the ones the project asks for. What those need in
+//               turn stays at its version in elmJson, the project's last one,
+//               if it has one
 // Messages out: { tag: "Ready", packages }       once loaded: home.bin's packages,
 //                                               [{ name, version, modules }]
 //             | { tag: "Downloading" }          the compile waits for packages
@@ -75,14 +78,14 @@ let compiling = Promise.resolve();
 let downloading = false;
 self.onmessage = ({ data }) => (compiling = compiling.then(() => run(data)));
 
-async function run({ source, path, packages }) {
+async function run({ source, path, packages, elmJson: last }) {
   downloading = false;
   for (const id of unavailable.keys()) elmJsons.delete(id);
   unavailable.clear();
   try {
     // Every Elm 0.18 project has this package. Elm 0.19 has elm/core instead.
     if (packages.some(({ name }) => name === "elm-lang/core")) return self.postMessage(elm018Report());
-    const sources = { shipped: await shipped, published: allVersions, elmJsonOf };
+    const sources = { preferred: await preferring(last), published: allVersions, elmJsonOf };
     const versions = await resolve(packages, sources);
     if (!versions) return self.postMessage(await unresolvedReport(packages, sources));
     const elmJson = applicationElmJson(packages, versions);
@@ -115,6 +118,14 @@ async function loadShipped() {
     })),
   });
   return new Map(found.map(({ name, version }) => [name, version]));
+}
+
+// The versions the project already has come first, so that a new release never
+// changes how it works, and then the ones that take no download.
+async function preferring(elmJson) {
+  const { direct, indirect } = elmJson ? JSON.parse(elmJson).dependencies : { direct: {}, indirect: {} };
+  const ships = await shipped;
+  return (name) => [...new Set([direct[name] ?? indirect[name], ships.get(name)])].filter(Boolean);
 }
 
 // A package's elm.json, with the package in place by then.

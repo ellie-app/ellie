@@ -8,8 +8,8 @@ module Ellie.Revision exposing
 {-| A saved project, by ID: what the backend's `/api/revisions` stores.
 Revisions never change; saving again makes a new one.
 
-The backend keeps the elm.json the compiler built; the editor only needs its
-direct packages, since the compiler works the rest out again.
+`elmJson` is the one the compiler built for it. The project has its direct
+packages. The compiler takes the versions of all the others from it.
 
 -}
 
@@ -26,6 +26,7 @@ import Url
 type alias Revision =
     { id : String
     , project : Draft
+    , elmJson : String
     }
 
 
@@ -92,3 +93,4 @@ decoder =
                             )
                     )
             )
+        |> Decode.required "elmJson" Decode.string

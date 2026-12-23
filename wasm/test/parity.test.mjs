@@ -80,7 +80,7 @@ after(() => fs.rmSync(project, { recursive: true }));
 // Native elm downloads the packages, and this passes them on like Ellie's
 // server does.
 const nativePackages = path.join(process.env.ELM_HOME ?? path.join(os.homedir(), ".elm"), "0.19.3/packages");
-const older = { "elm/html": "1.0.0" };
+const older = { "elm/html": "1.0.0", "elm/virtual-dom": "1.0.3" };
 for (const versions of [downloaded, older]) {
   const direct = { ...shipped, ...versions };
   fs.writeFileSync(
@@ -151,6 +151,21 @@ describe("elm make", () => {
     const replies = await compile({ source: counter, path: main, packages: asked });
     const { direct } = JSON.parse(elmJsonIn(replies)).dependencies;
     assert.equal(direct["elm/html"], older["elm/html"]);
+    assertSame(replies.at(-1).js, nativeMake(elmJsonIn(replies), counter, main));
+  });
+
+  // Ellie ships a later elm/virtual-dom, which only elm/html asks for.
+  test("a saved project keeps the versions of all its packages", async () => {
+    const { dependencies, ...rest } = JSON.parse(elmJsonIn(await compile({ source: counter, path: main, packages: basics })));
+    assert.notEqual(dependencies.indirect["elm/virtual-dom"], older["elm/virtual-dom"]);
+    dependencies.indirect["elm/virtual-dom"] = older["elm/virtual-dom"];
+    const replies = await compile({
+      source: counter,
+      path: main,
+      packages: basics,
+      elmJson: JSON.stringify({ ...rest, dependencies }),
+    });
+    assert.deepEqual(JSON.parse(elmJsonIn(replies)).dependencies, dependencies);
     assertSame(replies.at(-1).js, nativeMake(elmJsonIn(replies), counter, main));
   });
 

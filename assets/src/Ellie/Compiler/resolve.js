@@ -1,6 +1,6 @@
 // Works out a project's elm.json from the packages it asks for: a version for
 // each of them, and for every package those need in turn. Nothing here needs a
-// browser or the network, so scripts can use it too.
+// browser or the network.
 
 // The compiler's version.
 const ELM = "0.19.3";
@@ -14,28 +14,29 @@ const REQUIRED = { "elm/json": "1.0.0 <= v < 2.0.0" };
 // tries or fewer, and the longest search that finds something takes 571.
 const MAX_TRIES = 1000;
 
-// Rules: which versions will do for a package a project asks for, best first.
+// Which versions will do for a package a project asks for, best first:
 // `versions` are all there are, best first.
-export const exactly = (asked) => [asked];
-// Later ones with the same major version. Elm makes sure those only add things.
-export const compatible = (asked, versions) =>
-  versions.filter((version) => version.split(".")[0] === asked.split(".")[0] && compare(version, asked) >= 0);
-// The same, but moving away from the one asked for only if it has to.
-export const closest = (asked, versions) => [...new Set([asked, ...compatible(asked, versions)])];
-export const any = (_asked, versions) => versions;
+const exactly = (asked) => [asked];
+// Or a later one with the same major version, if it has to be. Elm makes sure
+// those only add things.
+const closest = (asked, versions) => [
+  ...new Set([
+    asked,
+    ...versions.filter((version) => version.split(".")[0] === asked.split(".")[0] && compare(version, asked) >= 0),
+  ]),
+];
 
 // A Map from name to version with everything a project needs, or null if no
 // versions go together.
 //
 //   packages   what the project asks for: [{ name, version }]
 //   sources
-//     shipped    Map from name to the version that takes no download. It's
-//                used wherever it will do.
+//     preferred  (name) => the versions of a package to use wherever they'll
+//                do, best first
 //     published  async () => every version there is: { name: [version] }
 //     elmJsonOf  async (name, version) => a package's elm.json, or null when
 //                that version can't be had
-//   rules      in the order to try them
-export async function resolve(packages, sources, rules = [exactly, closest]) {
+export async function resolve(packages, sources) {
   const attempt = (rule, versionsOf) => {
     const wanted = new Map(
       Object.entries(REQUIRED).map(([name, constraint]) => [name, versionsOf(name).filter(within(constraint))]),
@@ -47,28 +48,19 @@ export async function resolve(packages, sources, rules = [exactly, closest]) {
     return search(wanted, versionsOf, sources.elmJsonOf);
   };
 
-  // Often a project needs nothing but what it asks for and what's shipped, and
+  // Often a project needs nothing but what it asks for and what's preferred, and
   // then it makes no difference what else there is.
-  const found = await attempt(rules[0], onlyShipped(sources));
+  const found = await attempt(exactly, sources.preferred);
   if (found) return found;
   const versionsOf = await everything(sources);
-  for (const rule of rules) {
-    const found = await attempt(rule, versionsOf);
-    if (found) return found;
-  }
-  return null;
+  return (await attempt(exactly, versionsOf)) ?? attempt(closest, versionsOf);
 }
 
-const onlyShipped =
-  ({ shipped }) =>
-  (name) =>
-    shipped.has(name) ? [shipped.get(name)] : [];
-
-// Best first: the one that's shipped, then from new to old.
+// Best first: the preferred ones, then from new to old.
 async function everything(sources) {
   const published = await sources.published();
   return (name) => [
-    ...new Set([...onlyShipped(sources)(name), ...[...(published[name] ?? [])].sort((a, b) => compare(b, a))]),
+    ...new Set([...sources.preferred(name), ...[...(published[name] ?? [])].sort((a, b) => compare(b, a))]),
   ];
 }
 

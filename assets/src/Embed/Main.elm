@@ -55,11 +55,11 @@ type Problem
     | LoadFailed
 
 
-{-| `revision` is the saved revision's ID; the draft has none.
+{-| The draft has no `revision`.
 -}
 type alias State =
     { project : Draft
-    , revision : Maybe String
+    , revision : Maybe Revision
     , panel : Panel
     , run : Run
     , runs : Int
@@ -132,7 +132,7 @@ embedDraft flags =
             Unavailable NoDraft
 
 
-start : Panel -> Maybe String -> Draft -> State
+start : Panel -> Maybe Revision -> Draft -> State
 start panel revision project =
     { project = project
     , revision = revision
@@ -191,7 +191,7 @@ update msg model =
         Loading panel ->
             case msg of
                 GotRevision (Ok revision) ->
-                    ( Embedding (start panel (Just revision.id) revision.project), Cmd.none )
+                    ( Embedding (start panel (Just revision) revision.project), Cmd.none )
 
                 GotRevision (Err (Http.BadStatus 404)) ->
                     ( Unavailable NotFound, Cmd.none )
@@ -220,7 +220,11 @@ updateState msg state =
 
         ClickedRun ->
             ( { state | run = Compiling }
-            , Compiler.compile { elm = state.project.elm, packages = state.project.packages }
+            , Compiler.compile
+                { elm = state.project.elm
+                , packages = state.project.packages
+                , elmJson = Maybe.map .elmJson state.revision
+                }
             )
 
         GotOutcome outcome ->
@@ -341,7 +345,7 @@ viewHeader state =
             , viewTab state.panel OutputPanel Icon.computerDesktop "Output"
             ]
         , viewTitle state.project.title
-        , viewEditLink state.revision
+        , viewEditLink (Maybe.map .id state.revision)
         ]
 
 
