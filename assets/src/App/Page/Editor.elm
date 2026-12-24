@@ -1186,7 +1186,9 @@ view model =
     , actions =
         [ Html.div [ Attributes.class "hidden md:block" ] [ viewStatus { compact = False } model.status ]
         , viewPackagesButton (List.length model.packages)
-        , viewCommandsButton model.platform
+
+        -- Phones have room for either this or the settings.
+        , Html.div [ Attributes.class "max-sm:hidden" ] [ viewCommandsButton model.platform ]
         , Button.view
             { style = Button.Primary
             , label = "Compile"
@@ -1203,10 +1205,7 @@ view model =
             , compact = True
             , onClick = ClickedCompile
             }
-
-        -- Phones need the room for the title; the palette opens settings too.
-        , Html.div [ Attributes.class "max-sm:hidden" ]
-            [ Button.iconOnly { label = "Settings", icon = Icon.cog, onClick = ClickedSettings } ]
+        , Button.iconOnly { label = "Settings", icon = Icon.cog, onClick = ClickedSettings }
         ]
     , content =
         Html.div [ Attributes.class "h-full" ]
