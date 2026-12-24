@@ -5,7 +5,8 @@ defmodule EllieWeb do
       use EllieWeb, :controller
   """
 
-  def static_paths, do: ~w(favicon.ico favicon.svg robots.txt)
+  def static_paths,
+    do: ~w(favicon.ico favicon.svg icon-192.png icon-512.png manifest.webmanifest robots.txt)
 
   def router do
     quote do

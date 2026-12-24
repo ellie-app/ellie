@@ -4,7 +4,8 @@
        system (private windows, browser themes) or the other way around; the halo
        keeps the E readable there.
        favicon.ico is the light one at 16, 32 and 48px, for browsers that don't
-       take SVG icons. -->
+       take SVG icons. icon-192.png and icon-512.png, for the installed app, have
+       it at 60% of their height, in Latte's base color on its mauve. -->
   <style>
     path { fill: #4c4f69; stroke: #eff1f5; }
     @media (prefers-color-scheme: dark) { path { fill: #cdd6f4; stroke: #1e1e2e; } }

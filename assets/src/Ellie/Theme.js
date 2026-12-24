@@ -21,6 +21,10 @@ const apply = () => {
   if (root.classList.contains(next)) return;
   root.classList.remove(...FLAVORS);
   root.classList.add(next);
+  // The installed app's title bar goes on from the navbar below it.
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", getComputedStyle(root).getPropertyValue("--catppuccin-color-mantle"));
 };
 
 const follow = (settings) => {

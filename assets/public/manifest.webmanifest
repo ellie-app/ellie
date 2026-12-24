@@ -1,0 +1,14 @@
+{
+  "id": "/",
+  "name": "Ellie",
+  "description": "Write and run Elm in your browser.",
+  "start_url": "/new",
+  "display": "standalone",
+  "background_color": "#eff1f5",
+  "theme_color": "#e6e9ef",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
