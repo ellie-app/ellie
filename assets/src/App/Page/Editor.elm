@@ -1186,27 +1186,28 @@ view model =
     , actions =
         [ Html.div [ Attributes.class "hidden md:block" ] [ viewStatus { compact = False } model.status ]
         , viewPackagesButton (List.length model.packages)
-        , viewCommandsButton model.platform
-        , Button.view
-            { style = Button.Primary
-            , label = "Compile"
-            , icon =
-                Just
-                    (if isCompiling model.status then
-                        Icon.spinner
 
-                     else
-                        Icon.play
-                    )
-            , title = Just ("Compile (" ++ Shortcuts.toString model.platform compileShortcut ++ ")")
-            , disabled = isCompiling model.status
-            , compact = True
-            , onClick = ClickedCompile
-            }
+        -- Phones have room for either this or the settings.
+        , Html.div [ Attributes.class "max-sm:hidden" ] [ viewCommandsButton model.platform ]
+        , Html.div [ Attributes.class "flex max-sm:order-last" ]
+            [ Button.view
+                { style = Button.Primary
+                , label = "Compile"
+                , icon =
+                    Just
+                        (if isCompiling model.status then
+                            Icon.spinner
 
-        -- Phones need the room for the title; the palette opens settings too.
-        , Html.div [ Attributes.class "max-sm:hidden" ]
-            [ Button.iconOnly { label = "Settings", icon = Icon.cog, onClick = ClickedSettings } ]
+                         else
+                            Icon.play
+                        )
+                , title = Just ("Compile (" ++ Shortcuts.toString model.platform compileShortcut ++ ")")
+                , disabled = isCompiling model.status
+                , compact = True
+                , onClick = ClickedCompile
+                }
+            ]
+        , Button.iconOnly { label = "Settings", icon = Icon.cog, onClick = ClickedSettings }
         ]
     , content =
         Html.div [ Attributes.class "h-full" ]
@@ -1474,10 +1475,21 @@ editorHeader : Model -> Editor -> Panel.Header Msg
 editorHeader model editor =
     case editor of
         ElmEditor ->
-            Panel.Title { icon = Icon.elm, label = fileName model, aside = viewFormatting model.formatting }
+            Panel.Title
+                { icon = Icon.elm
+                , label = fileName model
+                , aside = viewFormatting { compact = model.layout == Stacked } model.formatting
+                , actions =
+                    -- Phones have no commands to format with.
+                    if model.layout == Stacked && model.expanded == EditorSection ElmEditor then
+                        [ viewFormatButton ]
+
+                    else
+                        []
+                }
 
         HtmlEditor ->
-            Panel.Title { icon = Icon.codeBracket, label = "index.html", aside = [] }
+            Panel.Title { icon = Icon.codeBracket, label = "index.html", aside = [], actions = [] }
 
 
 {-| `Main.elm`, or whatever the program's module is called.
@@ -1487,8 +1499,22 @@ fileName model =
     String.dropLeft (String.length "src/") (Source.path model.elmCode)
 
 
-viewFormatting : Formatting -> List (Html msg)
-viewFormatting formatting =
+viewFormatButton : Html Msg
+viewFormatButton =
+    Html.button
+        [ Attributes.type_ "button"
+        , Attributes.class "flex h-8 items-center gap-x-1 rounded-md px-2 text-xs font-medium text-ctp-subtext0 hover:bg-ctp-surface0 hover:text-ctp-text focus-visible:outline-2 focus-visible:outline-ctp-mauve"
+        , Html.Events.onClick ClickedFormat
+        ]
+        [ Icon.view [ Icon.class "size-4" ] Icon.sparkles
+        , Html.text "Format"
+        ]
+
+
+{-| `compact` drops the words that only repeat what the button beside it says.
+-}
+viewFormatting : { compact : Bool } -> Formatting -> List (Html msg)
+viewFormatting { compact } formatting =
     case formatting of
         NotFormatting ->
             []
@@ -1505,7 +1531,14 @@ viewFormatting formatting =
                 [ Attributes.class "truncate text-xs text-ctp-red"
                 , Attributes.title "Compile to see the full error."
                 ]
-                [ Html.text ("Can’t format: " ++ message) ]
+                [ Html.text
+                    (if compact then
+                        message
+
+                     else
+                        "Can’t format: " ++ message
+                    )
+                ]
             ]
 
 

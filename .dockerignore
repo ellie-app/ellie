@@ -1,8 +1,16 @@
 # Only what the Dockerfile copies.
 *
+!assets
 !config
 !lib
+!LICENSE.md
 !litestream.yml
 !mix.exs
 !mix.lock
 !priv
+!wasm/notices.mjs
+
+# It builds these itself.
+assets/elm-stuff
+assets/node_modules
+priv/static
