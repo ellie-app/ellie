@@ -1,56 +1,46 @@
 # Ellie
 
-The Elm playground. Code compiles and formats in the browser; a small Phoenix + SQLite backend saves and loads revisions, and keeps the Elm packages they use.
+[Ellie](https://ellie-app.com) is an [Elm](https://elm-lang.org) editor in the browser. Write a program, run it, and share it with a link or an embed.
 
-- `lib/`: the backend.
-- `assets/`: the frontend, two Elm apps built with Vite: the editor (`src/App`) and the embed (`src/Embed`).
-- `wasm/`: builds what the browser compiles with: elm and elm-format as WebAssembly, and the packages Ellie ships with.
+Programs compile on your own device, with Elm's compiler built to WebAssembly. The server only saves projects and downloads the packages they use.
 
-## Setup
+## Run it locally
 
-Tool versions are in `mise.toml`.
+[mise](https://mise.jdx.dev) installs the tools, in the versions `mise.toml` asks for.
 
 ```sh
 mise install
-mix setup    # dependencies and database
-```
-
-## Development
-
-```sh
+mix setup
 iex -S mix phx.server
 ```
 
-Open http://localhost:8080. Vite serves the frontend there and passes API requests on to Phoenix, on :4000.
+Then open http://localhost:8080.
 
-`mix precommit` checks for warnings, formats and runs the backend's tests.
+- `assets/` is the frontend: the editor (`src/App`) and the embed (`src/Embed`), written in Elm and built with Vite.
+- `lib/` is the server, written in Elixir with Phoenix. It keeps everything in one SQLite database.
+- `wasm/` builds the compiler, elm-format and the packages Ellie ships with.
 
-## Production
+`mix precommit` checks for warnings, formats the server's code and runs its tests.
 
-`mix assets.build` puts the frontend in `priv/static`, with brotli and gzip copies that Phoenix serves; then build a Mix release. It needs `DATABASE_PATH`, `SECRET_KEY_BASE` and `PHX_HOST`, and serves requests when `PHX_SERVER=true`.
+## Deploy
 
-`mix deploy` does both and puts the result on [Fly](https://fly.io), at https://ellie-app.com. The frontend is built on your machine, the release from the `Dockerfile` on Fly's. The app runs on one machine, with the database on its volume; `fly.toml` has the settings. You need `flyctl`, signed in with `fly auth login`.
+Every push to `main` goes live on [Fly](https://fly.io), built with the `Dockerfile` and set up as in `fly.toml`. To deploy from your machine, run `fly deploy`.
 
-[Litestream](https://litestream.io) copies the database to a bucket as it changes (`litestream.yml`). Make the bucket with `fly storage create` before the first deploy: Ellie doesn't start without one. A machine with an empty volume gets the last copy back when it starts. To get a copy from any time in the last week next to the live database:
+The database is on the disk of the app's only machine. [Litestream](https://litestream.io) copies it to a bucket as it changes, and brings it back when a machine starts without one. This puts a copy from any time in the last week next to the live database:
 
 ```sh
 fly ssh console -C "litestream restore -timestamp 2027-01-31T12:00:00Z -o /tmp/ellie.db /data/ellie.db"
 ```
 
-## The in-browser compiler
+For an Ellie of your own, change the app's name and `PHX_HOST` in `fly.toml`. Before the first deploy, run `fly apps create` and `fly storage create`, and set `SECRET_KEY_BASE` with `fly secrets set`.
 
-`mix wasm.build` writes three files to `assets/compiler`. They're in git, so you only need it to change them. Name one to build only that, as in `mix wasm.build packages`.
+## Change the compiler or the packages
 
-| Target | File | |
-|---|---|---|
-| `elm` | `elm.wasm` | elm 0.19.3, cut down to `elm make` |
-| `elm-format` | `elm-format.wasm` | elm-format 0.8.8 |
-| `packages` | `home.bin` | the packages in `wasm/packages/elm.json`, compiled |
+Their builds are in git, in `assets/compiler`. `wasm/build.sh` says what you need to make new ones.
 
-The first two are Haskell, built from upstream's source with the patches in `wasm/`. They need autoconf and a GHC that targets wasm; the install command is at the top of `wasm/build.sh`.
+```sh
+mix wasm.build    # everything, or name one: mix wasm.build packages
+mix wasm.test     # compares the results with the real elm and elm-format
+```
 
-Each file has a `.LICENSE` next to it, for everything in it. The page at `/licenses` shows those with the licenses of what `assets/` uses.
-
-`mix wasm.test` runs the app's own workers and fails if they compile, report an error or format differently from native elm and elm-format. It also tests how Ellie picks package versions.
-
-The packages Ellie ships with are compiled already. A project's other packages come from the backend, which gets each version from GitHub once and keeps it, and are compiled in the browser with the project. A saved project keeps the versions of all its packages, even when Ellie ships newer ones. To ship another package or a newer version, change `wasm/packages/elm.json` and build `packages`. New projects start with the versions in `assets/src/Ellie/Draft.elm`, so those have to be among them.
+To ship another package or a newer version, change `wasm/packages/elm.json` and build `packages`. The versions new projects start with, in `assets/src/Ellie/Draft.elm`, have to be among them.
