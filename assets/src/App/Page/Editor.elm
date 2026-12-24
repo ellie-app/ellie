@@ -1475,10 +1475,21 @@ editorHeader : Model -> Editor -> Panel.Header Msg
 editorHeader model editor =
     case editor of
         ElmEditor ->
-            Panel.Title { icon = Icon.elm, label = fileName model, aside = viewFormatting model.formatting }
+            Panel.Title
+                { icon = Icon.elm
+                , label = fileName model
+                , aside = viewFormatting { compact = model.layout == Stacked } model.formatting
+                , actions =
+                    -- Phones have no commands to format with.
+                    if model.layout == Stacked && model.expanded == EditorSection ElmEditor then
+                        [ viewFormatButton ]
+
+                    else
+                        []
+                }
 
         HtmlEditor ->
-            Panel.Title { icon = Icon.codeBracket, label = "index.html", aside = [] }
+            Panel.Title { icon = Icon.codeBracket, label = "index.html", aside = [], actions = [] }
 
 
 {-| `Main.elm`, or whatever the program's module is called.
@@ -1488,8 +1499,22 @@ fileName model =
     String.dropLeft (String.length "src/") (Source.path model.elmCode)
 
 
-viewFormatting : Formatting -> List (Html msg)
-viewFormatting formatting =
+viewFormatButton : Html Msg
+viewFormatButton =
+    Html.button
+        [ Attributes.type_ "button"
+        , Attributes.class "flex h-8 items-center gap-x-1 rounded-md px-2 text-xs font-medium text-ctp-subtext0 hover:bg-ctp-surface0 hover:text-ctp-text focus-visible:outline-2 focus-visible:outline-ctp-mauve"
+        , Html.Events.onClick ClickedFormat
+        ]
+        [ Icon.view [ Icon.class "size-4" ] Icon.sparkles
+        , Html.text "Format"
+        ]
+
+
+{-| `compact` drops the words that only repeat what the button beside it says.
+-}
+viewFormatting : { compact : Bool } -> Formatting -> List (Html msg)
+viewFormatting { compact } formatting =
     case formatting of
         NotFormatting ->
             []
@@ -1506,7 +1531,14 @@ viewFormatting formatting =
                 [ Attributes.class "truncate text-xs text-ctp-red"
                 , Attributes.title "Compile to see the full error."
                 ]
-                [ Html.text ("Can’t format: " ++ message) ]
+                [ Html.text
+                    (if compact then
+                        message
+
+                     else
+                        "Can’t format: " ++ message
+                    )
+                ]
             ]
 
 
