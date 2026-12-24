@@ -1,4 +1,5 @@
-# Deployed with `mix deploy`. Reference: https://fly.io/docs/reference/configuration/
+# Fly deploys every push to main, built with the Dockerfile.
+# Reference: https://fly.io/docs/reference/configuration/
 app = "ellie-next"
 primary_region = "iad"
 # Fly's default, SIGINT, kills the release instead of stopping it.
@@ -8,6 +9,8 @@ kill_signal = "SIGTERM"
   DATABASE_PATH = "/data/ellie.db"
   PHX_HOST = "ellie-app.com"
 
+# For the database. A second machine would get its own volume, and so its own
+# database: there can only be one.
 [mounts]
   source = "data"
   destination = "/data"

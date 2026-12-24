@@ -62,8 +62,6 @@ defmodule Ellie.MixProject do
       setup: ["deps.get", "ecto.setup", "assets.setup"],
       "assets.setup": ["cmd --cd assets npm install"],
       "assets.build": ["cmd --cd assets npm run build"],
-      # A second machine would get its own volume, and so its own database.
-      deploy: ["assets.build", "cmd fly deploy --ha=false"],
       "wasm.build": ["cmd --cd wasm ./build.sh"],
       "wasm.test": ["cmd --cd wasm node --test test/*.test.mjs"],
       "ecto.setup": ["ecto.create", "ecto.migrate"],
