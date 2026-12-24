@@ -1189,22 +1189,24 @@ view model =
 
         -- Phones have room for either this or the settings.
         , Html.div [ Attributes.class "max-sm:hidden" ] [ viewCommandsButton model.platform ]
-        , Button.view
-            { style = Button.Primary
-            , label = "Compile"
-            , icon =
-                Just
-                    (if isCompiling model.status then
-                        Icon.spinner
+        , Html.div [ Attributes.class "flex max-sm:order-last" ]
+            [ Button.view
+                { style = Button.Primary
+                , label = "Compile"
+                , icon =
+                    Just
+                        (if isCompiling model.status then
+                            Icon.spinner
 
-                     else
-                        Icon.play
-                    )
-            , title = Just ("Compile (" ++ Shortcuts.toString model.platform compileShortcut ++ ")")
-            , disabled = isCompiling model.status
-            , compact = True
-            , onClick = ClickedCompile
-            }
+                         else
+                            Icon.play
+                        )
+                , title = Just ("Compile (" ++ Shortcuts.toString model.platform compileShortcut ++ ")")
+                , disabled = isCompiling model.status
+                , compact = True
+                , onClick = ClickedCompile
+                }
+            ]
         , Button.iconOnly { label = "Settings", icon = Icon.cog, onClick = ClickedSettings }
         ]
     , content =
