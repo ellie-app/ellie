@@ -22,18 +22,6 @@ Then open http://localhost:8080.
 
 `mix precommit` checks for warnings, formats the server's code and runs its tests.
 
-## Deploy
-
-Every push to `main` goes live on [Fly](https://fly.io), built with the `Dockerfile` and set up as in `fly.toml`. To deploy from your machine, run `fly deploy`.
-
-The database is on the disk of the app's only machine. [Litestream](https://litestream.io) copies it to a bucket as it changes, and brings it back when a machine starts without one. This puts a copy from any time in the last week next to the live database:
-
-```sh
-fly ssh console -C "litestream restore -timestamp 2027-01-31T12:00:00Z -o /tmp/ellie.db /data/ellie.db"
-```
-
-For an Ellie of your own, change the app's name and `PHX_HOST` in `fly.toml`. Before the first deploy, run `fly apps create` and `fly storage create`, and set `SECRET_KEY_BASE` with `fly secrets set`.
-
 ## Change the compiler or the packages
 
 Their builds are in git, in `assets/compiler`. `wasm/build.sh` says what you need to make new ones.
